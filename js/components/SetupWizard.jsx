@@ -338,7 +338,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">💪</div>
                         <h1 className="wizard-title">Welcome to Gym Tracker</h1>
                         <p className="wizard-subtitle">Let's set up your personalized workout program</p>
                     </div>
@@ -355,10 +354,10 @@
                             Build a fully customized program that works for you:
                         </p>
                         <ul style={{ textAlign: 'left', fontSize: '14px', color: '#8a8aa0', lineHeight: '2', listStyle: 'none', padding: 0 }}>
-                            <li>📅 Pick which days you work out</li>
-                            <li>🏋️ Name your workout days (Push/Pull/Legs, Upper/Lower, etc.)</li>
-                            <li>✏️ Choose exercises or type your own</li>
-                            <li>📈 Track progress and PRs over time</li>
+                            <li>Pick which days you work out</li>
+                            <li>Name your workout days (Push/Pull/Legs, Upper/Lower, etc.)</li>
+                            <li>Choose exercises or type your own</li>
+                            <li>Track progress and PRs over time</li>
                         </ul>
                     </div>
 
@@ -386,7 +385,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">🔑</div>
                         <h1 className="wizard-title">Enter Your Coach ID</h1>
                         <p className="wizard-subtitle">Enter the unique ID provided by your coach</p>
                     </div>
@@ -1150,7 +1148,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">🎉</div>
                         <h1 className="wizard-title">You're All Set!</h1>
                         <p className="wizard-subtitle">Here's your program summary</p>
                     </div>
@@ -1197,7 +1194,7 @@
                         </div>
 
                         <div style={{ fontSize: '14px', color: 'var(--accent-muted)', marginTop: '20px', lineHeight: '1.6' }}>
-                            You can customize exercise order and exercise names anytime in Settings ⚙️
+                            You can customize exercise order and exercise names anytime in Settings
                         </div>
                     </div>
 

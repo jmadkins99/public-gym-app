@@ -1,7 +1,8 @@
 // What this test covers
 // ----------------------
-// Text labels, the PR pill and the accent gear (ticket #31, F11-F13): no screen
-// the clients share shows an emoji. Every button that used to be an icon says
+// Text labels, the PR pill and the accent gear (ticket #31, F11-F13), then the
+// setup wizard and the backup reminder (ticket #32): no screen the clients
+// share shows an emoji. Every button that used to be an icon says
 // its words instead and still does its job (the per-button checks live in the
 // cases that click them: 49, 62, 91, 113, 114, 136, 142-146).
 //
@@ -20,15 +21,17 @@
 // logged card with its pill, the finish card), the swipe-down Quick Edit form,
 // Day Breakdown, the History deck (a card with its Edit gear and PR pills, a
 // rest-day card), the Edit workout modal, Settings (signed out and signed in),
-// Manage Exercises with an edit form open, and the sign-in banner. Dialogs:
+// Manage Exercises with an edit form open, and the sign-in banner. Ticket #32
+// adds the wizard (Welcome, Coach ID, Schedule, Build Your Workouts with an
+// exercise added, its example modal, and the You're All Set summary) and the
+// monthly backup reminder. Dialogs:
 // Reset All Data (both confirms), a bad backup file, Submit Day with nothing
 // logged.
 //
 // Also pinned here: the header's Settings button is the accent-coloured gear
 // labelled "Settings" and History's Edit reuses the same gear; the PR pill
 // carries the SVG flame on the open card, the logged card, History and Day
-// Breakdown; and the setup wizard and backup reminder are deliberately NOT
-// walked (their own ticket).
+// Breakdown.
 //
 // To verify this test is real: put any emoji back in a label (for example a floppy disk before "Export Data") and the stop that
 // shows it is named in the failure.
@@ -372,6 +375,46 @@ const drawn = (v) => !!v && !!v.flame && v.flame.hasPath && v.flame.gradientReso
         await look2('Settings, signed in', modalHas, 'Syncing as');
         await bannerPage.close();
 
+        // The setup wizard, every step, on a device that has never set up.
+        const wizPage = await newPhone();
+        attachConsole(wizPage);
+        const lookW = lookFor(wizPage);
+        await wizPage.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
+        await wizPage.evaluate(() => localStorage.clear());
+        await wizPage.reload({ waitUntil: 'networkidle0' });
+        const hasBtn = (src) => Array.from(document.querySelectorAll('button'))
+            .some((b) => b.getClientRects().length > 0 && new RegExp(src).test(b.textContent));
+        await lookW('wizard, Welcome', hasBtn, 'Get Started');
+        await tap(wizPage, '.wizard-btn', /I Have a Coach/);
+        await lookW('wizard, Coach ID', () => !!document.querySelector('input[placeholder="Enter your ID"]'));
+        await tap(wizPage, '.wizard-btn', /^Back$/);
+        await waitFor(wizPage, 'Welcome again', hasBtn, 'Get Started');
+        await tap(wizPage, '.wizard-btn', /Get Started/);
+        await lookW('wizard, Schedule', () => !!document.querySelector('.calendar-grid'));
+        await tap(wizPage, '.calendar-day', /Mon/);
+        await tap(wizPage, '.wizard-btn', /Continue/);
+        await lookW('wizard, Build Your Workouts', () => !!document.querySelector('input[placeholder="Type or select exercise..."]'));
+        await wizPage.type('input[placeholder="Type or select exercise..."]', 'Bench Press');
+        await tap(wizPage, 'button', /^Add$/);
+        await lookW('wizard, Build Your Workouts with an exercise', () => !!document.querySelector('.wizard-exercise-row'));
+        await tap(wizPage, 'button[title="Show example"]');
+        await lookW('wizard, example modal', () => !!document.querySelector('.modal-overlay .modal-btn'));
+        await tap(wizPage, '.modal-btn', /Got it/);
+        await waitFor(wizPage, 'the example to close', () => !document.querySelector('.modal-overlay'));
+        await tap(wizPage, '.wizard-btn', /Continue/);
+        await lookW("wizard, You're All Set", hasBtn, 'Start Tracking');
+        await wizPage.close();
+
+        // The backup reminder: a device whose last backup is over a month old.
+        const backupPage = await newPhone();
+        await seed(backupPage);
+        await backupPage.evaluate((ns) => localStorage.setItem(ns + 'lastBackupReminder',
+            String(Date.now() - 40 * 24 * 60 * 60 * 1000)), NS);
+        await backupPage.reload({ waitUntil: 'networkidle0' });
+        await waitForApp(backupPage);
+        await lookFor(backupPage)('backup reminder', modalHas, 'Backup Reminder');
+        await backupPage.close();
+
         const said = (re) => dialogs.some((d) => re.test(d.message));
         ok(said(/ARE YOU VERY SURE/), 'captured the Reset All Data confirm');
         ok(said(/FINAL WARNING/), 'captured its second confirm');
@@ -383,7 +426,7 @@ const drawn = (v) => !!v && !!v.flame && v.flame.hasPath && v.flame.gradientReso
         }
 
         eq(problems, [], 'no emoji in visible text on any screen');
-        ok(stops.length >= 13, 'walked every stop (' + stops.length + ')');
+        ok(stops.length >= 21, 'walked every stop (' + stops.length + ')');
         eq(errors, [], 'no console errors');
         console.log('PASS: no emoji appears on any of ' + stops.length + ' screens and modals, or in ' +
             dialogs.length + ' native dialogs.');
