@@ -568,6 +568,29 @@
             cursor: pointer;
         }
 
+        /* Tap targets: a phone renders at 0.75 scale, so 44px under the thumb
+           is 59 CSS px. These controls look smaller than that, so each gets an
+           invisible pad that grows its hit area to 59px without moving
+           anything. min() leaves a control already 59px or more alone. */
+        .deck-arrow,
+        .history-jump,
+        .switch,
+        .settings-day .day-pill {
+            position: relative;
+        }
+
+        .deck-arrow::after,
+        .history-jump::after,
+        .switch::after,
+        .settings-day .day-pill::after {
+            content: '';
+            position: absolute;
+            top: min(0px, calc((59px - 100%) / -2));
+            bottom: min(0px, calc((59px - 100%) / -2));
+            left: min(0px, calc((59px - 100%) / -2));
+            right: min(0px, calc((59px - 100%) / -2));
+        }
+
         .history-jump:disabled {
             background: #0d0d1a;
             color: #555;

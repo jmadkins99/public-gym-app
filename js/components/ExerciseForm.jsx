@@ -264,7 +264,7 @@
                                         })()}
                                 {showCableStack && tempLoadType === 'pin' && tempIncrement !== '0' ? (
                                     <div data-field="cable-stack-form" style={{ marginBottom: '12px' }}>
-                                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }}>
+                                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer', minHeight: '59px' }}>
                                             <span style={{ fontSize: '12px', color: '#8a8aa0' }}>
                                                 Dutch gym cable stack PR adjustment
                                             </span>
@@ -286,7 +286,7 @@
                                     Committed by Save. Off takes the card off
                                     the deck and leaves the row, its place and
                                     its history alone. */}
-                                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer', marginBottom: '12px' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer', marginBottom: '12px', minHeight: '59px' }}>
                                     <span style={{ fontSize: '12px', color: '#8a8aa0' }}>
                                         Enabled
                                     </span>
@@ -306,6 +306,7 @@
                                         style={{
                                             flex: 1,
                                             padding: '8px',
+                                            minHeight: '59px',
                                             background: 'var(--accent)',
                                             border: 'none',
                                             borderRadius: '4px',
@@ -322,6 +323,7 @@
                                         style={{
                                             flex: 1,
                                             padding: '8px',
+                                            minHeight: '59px',
                                             background: '#1a1a2a',
                                             border: '1px solid #2a2a3a',
                                             borderRadius: '4px',

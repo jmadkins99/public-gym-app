@@ -1301,6 +1301,9 @@
                 reader.onload = (e) => {
                     try {
                         const imported = JSON.parse(e.target.result);
+                        // A Day picked by hand is this device's, for today only;
+                        // the data arriving may belong to another Day entirely.
+                        todayOnlyStorage.remove('dayPick');
 
                         // Handle old format (just workout history array) or new format (object with configs).
                         // A backup from a device the retired migrateWorkoutHistory
@@ -1541,7 +1544,7 @@
                             workoutHistory={workoutHistory}
                             currentDay={breakdownDay !== null ? breakdownDay : currentDay}
                             getCurrentExercises={breakdownDay !== null
-                                ? () => exercisesByDay[breakdownDay] || []
+                                ? () => (exercisesByDay[breakdownDay] || []).filter(ex => ex.enabled !== false)
                                 : getCurrentExercises}
                             getPreviousWorkout={getPreviousWorkout}
                             foregroundAt={lastForegroundAt}
