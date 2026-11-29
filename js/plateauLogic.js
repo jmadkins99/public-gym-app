@@ -574,6 +574,27 @@
             return null;
         }
 
+        // The weight of the last submitted session that has real weight and
+        // reps for this exercise: the same lookup the plateau buster decrement
+        // uses, so a newer NA row can't hide the set that drives it.
+        function getLastPRWeight(exerciseId, workoutHistory) {
+            if (!workoutHistory || workoutHistory.length === 0) return null;
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const previousWorkout = workoutHistory
+                .filter(w => {
+                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    if (d > today) return false;
+                    if (d.getTime() === today.getTime() && !w.submitted) return false;
+                    const ex = w.exercises.find(e => e.id === exerciseId);
+                    if (!ex || !ex.reps || ex.reps === 'NA') return false;
+                    if (!ex.weight || ex.weight === 'NA') return false;
+                    return true;
+                })
+                .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+            if (!previousWorkout) return null;
+            return previousWorkout.exercises.find(e => e.id === exerciseId).weight;
+        }
+
         // Plateau buster decrement: last session was plateau buster and they got < minReps →
         // drop weight by the exercise's increment amount
         function getPlateauBusterDecrement(exerciseConfig, workoutHistory) {

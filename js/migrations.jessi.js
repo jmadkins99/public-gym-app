@@ -330,6 +330,7 @@
             // any other) session as the latest means Anterior.
             let latest = null;
             for (const w of history) {
+                if (Number.isNaN(new Date(w.date).getTime())) continue;
                 if (!latest || new Date(w.date) > new Date(latest.date)) latest = w;
             }
             return latest && jessiSessionDay(latest, exercisesByDay) === 1 ? 2 : 1;

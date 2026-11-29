@@ -154,10 +154,14 @@
             const prStreak = minimalistPrTracking && isStandardOrBw ? getPRStreak(exercise.id, workoutHistory) : null;
             // Increment 0 and the cable stack's top have nothing to bump to, so
             // neither a banner nor a decrement: same limits as the minimalist path.
-            const atPrLimit = noBump || (previous && isAtCableTop(prExercise, previous.weight));
+            // The cap is read from the same lookup as the decrement, so a newer
+            // NA row can't mask the capped set. At the limit the retry prompt and
+            // the recovery weight go too: an older plateau flag has no bump to retry.
+            const lastPRWeight = showAdvancedPR ? getLastPRWeight(exercise.id, workoutHistory) : null;
+            const atPrLimit = noBump || (lastPRWeight != null && isAtCableTop(prExercise, lastPRWeight));
             const showPlateauBuster = showAdvancedPR && !atPrLimit ? isPlateauBuster(exercise.id, workoutHistory) : false;
-            const advPrWeightRecovery = showAdvancedPR ? getPRWeightRecovery(exercise.id, workoutHistory) : null;
-            const advFailedRetry = showAdvancedPR && !advPrWeightRecovery
+            const advPrWeightRecovery = showAdvancedPR && !atPrLimit ? getPRWeightRecovery(exercise.id, workoutHistory) : null;
+            const advFailedRetry = showAdvancedPR && !atPrLimit && !advPrWeightRecovery
                 ? getFailedPlateauBusterRetry(exercise.id, workoutHistory) : null;
             const advAutoRegulation = showAdvancedPR && !advPrWeightRecovery && !advFailedRetry && exercise.type !== 'bodyweight'
                 ? getPRAutoRegulation(prExercise, workoutHistory) : null;

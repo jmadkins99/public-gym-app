@@ -153,6 +153,40 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         t = await tags(config(adv, { [TARGET]: { increment: 2.5, cableStack: true } }), flagged('84.5'));
         eq(t.target, null, 'cable top: no plateau banner');
 
+        // Retry prompt and recovery weight are suppressed at the limits too, and
+        // the cap is read past a newer NA row (the lookup the decrement uses).
+        const hrow = (offset, w, reps, flagged) => {
+            const s = workoutEntry({ date: daysAgo(offset), day: 1,
+                exercises: [{ id: TARGET, name: TARGET, weight: w, reps }] });
+            if (flagged) s.plateauBusters = [TARGET];
+            return s;
+        };
+        const state = async (cfg, hist) => {
+            await seed(page, cfg, hist);
+            await selectDeckDay(page, 1);
+            const card = await readDeckCard(page, 'Chest Flies');
+            return { tag: await hero(page), weight: card.weightValue };
+        };
+        // Increment 0: older flag, last session below max reps = a retry; at max = recovery.
+        let s = await state(config(adv, { [TARGET]: { increment: 0 } }),
+            [hrow(2, '40', '7'), hrow(9, '30', '7', true)]);
+        eq(s, { tag: null, weight: '40' }, 'increment 0: an older flag gives no retry prompt');
+        s = await state(config(adv, { [TARGET]: { increment: 0 } }),
+            [hrow(2, '40', '8'), hrow(9, '30', '7', true)]);
+        eq(s, { tag: null, weight: '40' }, 'increment 0: an older flag gives no recovery weight');
+        // Cable top: the same two, and a newer NA row must not mask the capped set.
+        const capped = { [TARGET]: { increment: 2.5, cableStack: true } };
+        s = await state(config(adv, capped), [hrow(2, '84.5', '7'), hrow(9, '70', '7', true)]);
+        eq(s, { tag: null, weight: '84.5' }, 'cable top: an older flag gives no retry prompt');
+        s = await state(config(adv, capped), [hrow(2, '84.5', '8'), hrow(9, '70', '7', true)]);
+        eq(s, { tag: null, weight: '84.5' }, 'cable top: an older flag gives no recovery weight');
+        s = await state(config(adv, capped), [hrow(1, 'NA', 'NA'), hrow(2, '84.5', '4', true)]);
+        eq(s.tag, null, 'cable top behind a newer NA row: no banner');
+        eq(s.weight !== '82', true, 'cable top behind a newer NA row: no decrement');
+        // Control: below the cap the same shape still decrements.
+        s = await state(config(adv, { [TARGET]: { increment: 2.5 } }), [hrow(1, 'NA', 'NA'), hrow(2, '40', '4', true)]);
+        eq(s.weight, '37.5', 'below the cap the decrement still applies behind an NA row');
+
         // --- Alternation: the latest session decides --------------------------
         const alt = await page.evaluate(() => {
             const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
@@ -166,6 +200,12 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         });
         eq(alt, { fullBodyLatest: 1, anteriorLatest: 2 },
             'a Full Body latest session means Anterior, not the opposite of an older Anterior');
+        const undated = await page.evaluate(() => {
+            const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
+            const dated = { date: new Date(Date.now() - 864e5).toISOString(), day: 1, submitted: true, exercises: [{ id: 'a' }] };
+            return getJessiDefaultDay([{ day: 1, submitted: true, exercises: [{ id: 'fb' }] }, dated], roster, new Date());
+        });
+        eq(undated, 2, 'an undated first row cannot hide a valid Anterior session');
 
         // --- The revision-20 switch closes only today's open sessions ---------
         const closed = await page.evaluate((rev) => {
