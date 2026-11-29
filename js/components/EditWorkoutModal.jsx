@@ -2,12 +2,8 @@
 
         function EditWorkoutModal({ workout, onClose, onSave, exercisesByDay, repsDropdown }) {
             const [editedExercises, setEditedExercises] = useState(workout.exercises);
-            // Fall back to the workout's own exercises for legacy days whose config has
-            // been removed (e.g. Jessi's old Day 3 after the AP migration).
-            const configExercises = exercisesByDay[workout.day];
-            const allExercises = (configExercises && configExercises.length > 0)
-                ? configExercises
-                : (workout.exercises || []);
+            // Same rows as History; see getSessionRows in utils.js.
+            const allExercises = getSessionRows(workout, exercisesByDay);
 
             const handleExerciseChange = (exerciseId, field, value) => {
                 setEditedExercises(prev => {
@@ -36,7 +32,8 @@
                                 ...(def.isCardio ? { isCardio: true } : {}),
                                 ...(def.minReps !== undefined ? { minReps: def.minReps } : {}),
                                 ...(def.maxReps !== undefined ? { maxReps: def.maxReps } : {}),
-                                ...(repsRange ? { repsFloor: repsRange.min } : {}),
+                                ...(type === 'standard' && usesTypedReps(def) ? { repsFloor: null }
+                                    : repsRange ? { repsFloor: repsRange.min } : {}),
                                 [field]: value
                             });
                         }
@@ -255,6 +252,7 @@
                                             />
                                             <input
                                                 type="number"
+                                                data-field="reps"
                                                 placeholder="Reps"
                                                 value={editedExercise?.reps || ''}
                                                 onChange={(e) => handleExerciseChange(exercise.id, 'reps', e.target.value)}

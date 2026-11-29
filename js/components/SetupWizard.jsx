@@ -3,6 +3,31 @@
         // SETUP WIZARD COMPONENTS
         // ============================================================================
 
+        // One standard exercise of a built config. A preset may pin the id
+        // (so the fresh-install and existing-device paths agree on one key for
+        // the same movement), a starting weight, how the machine is loaded, a
+        // PR step for one that moves by more than the 2.5 default, and Jessi's
+        // cable stack flag (saved as true or absent, never false) and hint (0
+        // included: an explicit value sticks). Omitted fields leave the app to guess. Both wizard paths
+        // build through here so a preset's values reach the config either way.
+        function buildStandardExercise(ex, category, idx) {
+            return {
+                id: ex.id || generateUUID(),
+                name: ex.name,
+                category,
+                typeId: 'standard',
+                sets: ex.sets || 3,
+                minReps: ex.minReps || 8,
+                maxReps: ex.maxReps || 12,
+                ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
+                ...(ex.loadType ? { loadType: ex.loadType } : {}),
+                ...(ex.increment !== undefined ? { increment: ex.increment } : {}),
+                ...(ex.cableStack === true ? { cableStack: true } : {}),
+                ...(ex.hint !== undefined ? { hint: ex.hint } : {}),
+                order: idx
+            };
+        }
+
         function WelcomeAnimation({ clientName }) {
             return (
                 <div className="welcome-animation-overlay">
@@ -138,28 +163,7 @@
                                     order: idx
                                 };
                             } else {
-                                return {
-                                    // A preset may pin a stable id so that the
-                                    // fresh-install and existing-device paths
-                                    // agree on one key for the same movement.
-                                    id: ex.id || generateUUID(),
-                                    name: ex.name,
-                                    category: dayData.name,
-                                    typeId: 'standard',
-                                    sets: ex.sets || 3,
-                                    minReps: ex.minReps || 8,
-                                    maxReps: ex.maxReps || 12,
-                                    ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
-                                    // A preset may seed how each machine is
-                                    // loaded, for a client whose gym the
-                                    // name-based rules would guess wrong about.
-                                    // Omitted leaves resolveLoadType to guess.
-                                    ...(ex.loadType ? { loadType: ex.loadType } : {}),
-                                    // Likewise the PR step, for a machine that
-                                    // moves by more than the 2.5 default.
-                                    ...(ex.increment ? { increment: ex.increment } : {}),
-                                    order: idx
-                                };
+                                return buildStandardExercise(ex, dayData.name, idx);
                             }
                         });
                         allCategories.add(dayData.name);
@@ -273,16 +277,7 @@
                                 order: idx
                             };
                         } else {
-                            return {
-                                id: generateUUID(),
-                                name: ex.name,
-                                category: dayData.name,
-                                typeId: 'standard',
-                                sets: ex.sets || 3,
-                                minReps: ex.minReps || 8,
-                                maxReps: ex.maxReps || 12,
-                                order: idx
-                            };
+                            return buildStandardExercise(ex, dayData.name, idx);
                         }
                     });
                     allCategories.add(dayData.name);
@@ -333,7 +328,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">💪</div>
                         <h1 className="wizard-title">Welcome to Gym Tracker</h1>
                         <p className="wizard-subtitle">Let's set up your personalized workout program</p>
                     </div>
@@ -350,10 +344,10 @@
                             Build a fully customized program that works for you:
                         </p>
                         <ul style={{ textAlign: 'left', fontSize: '14px', color: '#8a8aa0', lineHeight: '2', listStyle: 'none', padding: 0 }}>
-                            <li>📅 Pick which days you work out</li>
-                            <li>🏋️ Name your workout days (Push/Pull/Legs, Upper/Lower, etc.)</li>
-                            <li>✏️ Choose exercises or type your own</li>
-                            <li>📈 Track progress and PRs over time</li>
+                            <li>Pick which days you work out</li>
+                            <li>Name your workout days (Push/Pull/Legs, Upper/Lower, etc.)</li>
+                            <li>Choose exercises or type your own</li>
+                            <li>Track progress and PRs over time</li>
                         </ul>
                     </div>
 
@@ -381,7 +375,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">🔑</div>
                         <h1 className="wizard-title">Enter Your Coach ID</h1>
                         <p className="wizard-subtitle">Enter the unique ID provided by your coach</p>
                     </div>
@@ -1145,7 +1138,6 @@
             return (
                 <>
                     <div className="wizard-header">
-                        <div className="wizard-icon">🎉</div>
                         <h1 className="wizard-title">You're All Set!</h1>
                         <p className="wizard-subtitle">Here's your program summary</p>
                     </div>
@@ -1192,7 +1184,7 @@
                         </div>
 
                         <div style={{ fontSize: '14px', color: 'var(--accent-muted)', marginTop: '20px', lineHeight: '1.6' }}>
-                            You can customize exercise order and exercise names anytime in Settings ⚙️
+                            You can customize exercise order and exercise names anytime in Settings
                         </div>
                     </div>
 

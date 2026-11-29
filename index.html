@@ -10,8 +10,35 @@
          exactly what made the two look like different apps on two phones.
 
          A page zoom saved in Safari multiplies with this rather than replacing
-         it, so a site still holding 75% has to be reset to 100%. -->
+         it, so a site still holding 75% would land at 0.56. The script under
+         the tag measures the scale the page really got and corrects
+         initial-scale so the product comes out at 0.75. -->
     <meta name="viewport" content="width=device-width, initial-scale=0.75, maximum-scale=0.75, user-scalable=no">
+    <script>
+        // Hold the page at 0.75 even when Safari has a page zoom saved for the
+        // site. The scale actually applied is the device's width over the
+        // layout viewport's width: 393 / 524 = 0.75 when Safari is at 100%,
+        // 393 / 699 = 0.5625 when it is holding 75%. Screen width is untouched
+        // by page zoom, so initial-scale is set to TARGET^2 / applied, which
+        // cancels Safari's factor. Touch devices only, since a desktop's screen
+        // width says nothing about its window; a reading within 2% of the
+        // target is left alone.
+        (function () {
+            var TARGET = 0.75;
+            var meta = document.querySelector('meta[name="viewport"]');
+            if (!meta || !(navigator.maxTouchPoints > 0)) return;
+            var landscape = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
+            var deviceWidth = landscape ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+            var layoutWidth = document.documentElement.clientWidth;
+            if (!deviceWidth || !layoutWidth) return;
+            var applied = deviceWidth / layoutWidth;
+            if (Math.abs(applied / TARGET - 1) < 0.02) return;
+            var scale = Math.max(0.5, Math.min(1.5, TARGET * TARGET / applied));
+            scale = Math.round(scale * 1000) / 1000;
+            meta.setAttribute('content', 'width=device-width, initial-scale=' + scale +
+                ', maximum-scale=' + scale + ', user-scalable=no');
+        }());
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -28,7 +55,7 @@
          stylesheet and outside text/babel: Babel transforms asynchronously, so
          a palette applied from the app script would land after first paint and
          flash the default purple on every load. -->
-    <script src="js/accentColor.js?v=24"></script>
+    <script src="js/accentColor.js?v=25"></script>
     <!-- Retint the mark to match the day. Local dev (python3 -m http.server)
          holds the favicon at white so a localhost tab is never confused with the
          live GitHub Pages tab beside it. White is the one tint that stays
@@ -48,7 +75,7 @@
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
-    <link rel="stylesheet" href="css/styles.css?v=24">
+    <link rel="stylesheet" href="css/styles.css?v=25">
 </head>
 <body>
     <div id="root"></div>
@@ -65,25 +92,30 @@
          edit whenever anything ships -- GitHub Pages caches each file
          independently now, and a stale mix is a broken app. Nothing enforces
          the bump; forgetting it is silent. -->
-    <script type="text/babel" src="js/config.js?v=24"></script>
-    <script type="text/babel" src="js/utils.js?v=24"></script>
-    <script type="text/babel" src="js/clients.js?v=24"></script>
-    <script type="text/babel" src="js/firebaseConfig.js?v=24"></script>
-    <script type="text/babel" src="js/firebaseInit.js?v=24"></script>
-    <script type="text/babel" src="js/storageRepo.js?v=24"></script>
-    <script type="text/babel" src="js/migrations.js?v=24"></script>
-    <script type="text/babel" src="js/migrations.jessi.js?v=24"></script>
-    <script type="text/babel" src="js/plateConfig.js?v=24"></script>
-    <script type="text/babel" src="js/plateauLogic.js?v=24"></script>
-    <script type="text/babel" src="js/components/SetupWizard.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/BackupReminderModal.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/SettingsModal.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/EditWorkoutModal.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/TimeDetailsModal.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/DayBreakdownModal.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/ExerciseCard.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/SwipeDeck.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/WeeklyView.jsx?v=24"></script>
-    <script type="text/babel" src="js/components/App.jsx?v=24"></script>
+    <script type="text/babel" src="js/config.js?v=25"></script>
+    <script type="text/babel" src="js/utils.js?v=25"></script>
+    <script type="text/babel" src="js/clients.js?v=25"></script>
+    <script type="text/babel" src="js/firebaseConfig.js?v=25"></script>
+    <script type="text/babel" src="js/firebaseInit.js?v=25"></script>
+    <script type="text/babel" src="js/storageRepo.js?v=25"></script>
+    <script type="text/babel" src="js/migrations.js?v=25"></script>
+    <script type="text/babel" src="js/migrations.jessi.js?v=25"></script>
+    <script type="text/babel" src="js/plateConfig.js?v=25"></script>
+    <script type="text/babel" src="js/plateauLogic.js?v=25"></script>
+    <script type="text/babel" src="js/components/SetupWizard.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/BackupReminderModal.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/ExerciseForm.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/SettingsModal.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/QuickEdit.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/EditWorkoutModal.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/PRPill.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/SettingsButton.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/TimingDetails.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/DayBreakdownModal.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/ExerciseCard.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/SwipeRail.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/SwipeDeck.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/HistoryDeck.jsx?v=25"></script>
+    <script type="text/babel" src="js/components/App.jsx?v=25"></script>
 </body>
 </html>

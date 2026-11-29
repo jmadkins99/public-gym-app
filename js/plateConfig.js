@@ -119,10 +119,64 @@
         // exercise from the dropdown in Settings > Manage Day N Exercises > ✏️.
         // Only an explicit choice is stored; absent means "use the name map",
         // which is empty, so the 2.5 default applies. A saved value outside
-        // the four real plate steps is ignored, so a hand-edited backup cannot
+        // the real plate steps (and 0) is ignored, so a hand-edited backup cannot
         // smuggle in a 3 no gym can load. Mirrors the personal app's
         // resolveIncrement, with the name map standing in for its id seeds.
-        const PR_INCREMENT_OPTIONS = [1.25, 2.5, 5, 10];
+        const PR_INCREMENT_OPTIONS = [0, 1.25, 2.5, 4, 5, 10];
+
+        // 0 means "never bump": the exercise is held at its weight, reps carry
+        // over, and no PR path suggests a bump or flags a plateau for it.
+        function isNoBump(exercise) {
+            return resolveIncrement(exercise) === 0;
+        }
+
+        // At increment 0 an exercise has no rep range: the card and History's
+        // edit show a typed whole-number box instead of the Reps dropdown, and
+        // the set is stamped repsFloor: null so isFailedSet never fails it.
+        function usesTypedReps(exercise) {
+            return isNoBump(exercise);
+        }
+
+        // Jessi's Dutch gym cable stack: 6, 10 ... 82 lb, plus two 1.25 lb
+        // microplates that sit on top. HARDCODED on purpose (spec 16, F20);
+        // only his Settings form offers the `cableStack` switch, and on, a PR
+        // suggestion rounds up to a weight the stack can make.
+        const CABLE_STACK_MIN = 6;
+        const CABLE_STACK_STEP = 4;
+        const CABLE_STACK_MAX = 82;
+        const CABLE_STACK_TOP = CABLE_STACK_MAX + 2.5;   // 82 + both microplates = 84.5
+
+        // On only for a pin-loaded exercise, so a switch left on across a
+        // reclassification is inert rather than wrong.
+        function resolveCableStack(exercise) {
+            return !!exercise && exercise.cableStack === true && resolveLoadType(exercise) === 'pin';
+        }
+
+        // The exercise as the PR math should see it: the cable stack is behind
+        // the same Jessi gate as its switch, so on any other config a stray
+        // `cableStack: true` (an import, a hand edit) is dropped, not honoured.
+        function gateCableStack(exercise, isJessi) {
+            if (isJessi || !exercise || exercise.cableStack === undefined) return exercise;
+            const rest = Object.assign({}, exercise);
+            delete rest.cableStack;
+            return rest;
+        }
+
+        // Smallest weight the stack can make that is >= w: a stack plate plus
+        // 0, 1 or 2 microplates, capped at CABLE_STACK_TOP. Every value is a
+        // multiple of 0.25, so the float math is exact.
+        function snapToCableStack(w) {
+            const base = CABLE_STACK_MIN + CABLE_STACK_STEP * Math.floor((w - CABLE_STACK_MIN) / CABLE_STACK_STEP);
+            const extra = w - base;
+            const snapped = extra === 0 ? base : extra <= 1.25 ? base + 1.25 : extra <= 2.5 ? base + 2.5 : base + CABLE_STACK_STEP;
+            return Math.min(snapped, CABLE_STACK_TOP);
+        }
+
+        // Sitting at the top of the stack is the ceiling, not a plateau and not
+        // a missed bump: nothing heavier exists to suggest.
+        function isAtCableTop(exercise, weight) {
+            return resolveCableStack(exercise) && parseFloat(weight) >= CABLE_STACK_TOP;
+        }
 
         function resolveIncrement(exercise) {
             const saved = exercise && exercise.increment;

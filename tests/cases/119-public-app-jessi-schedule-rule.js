@@ -2,83 +2,70 @@
 // ----------------------
 // Jessi's weekday map, and the rule for when a revision may rewrite it.
 //
-// Since revision 16 (Sep 2026) his program is one Full Body day and every
-// weekday opens it. A device still holding a two-day map — here a revision-13
-// device, which carries the pre-14 map — must get the new map on the load that
-// crosses 16, because its old map points weekdays at a day 2 that no longer
-// exists. That is the rule: migrateJessiSplit rewrites the schedule only when
-// it no longer fits the program (missing, the wrong number of days, or a
-// weekday pointing past the last day). Pinned:
+// Since revision 20 (Nov 2026) his program is two days again, Anterior and
+// Posterior, and his Day comes from the alternation, not from the weekday map.
+// The map only has to fit two days so nothing that reads it breaks.
+// migrateJessiSplit rewrites the schedule only when it no longer fits the
+// program (missing, the wrong number of days, or a weekday pointing past the
+// last day). Pinned, through the real app:
 //
-//   1. The revision-13 device lands on one Full Body day with every weekday
-//      pointing at it, and exactly one day pill renders.
-//   2. A change he makes afterwards — taking Friday off — survives the next
-//      load, and would survive a later revision too, because the map still
-//      fits the program. (Until revision 16 this was "written once, on the way
-//      past 14"; the shape rule replaces that per-revision special case.)
+//   1. A Full Body device (revision 19) holds a ONE-day map. Crossing to 20
+//      rewrites it to a two-day map, all seven weekdays, no weekday past day 2.
+//   2. A change he makes afterwards, taking Friday off, survives the next load,
+//      because the map still fits the program.
+//   3. A device whose saved map already fits two days (a revision-13 device
+//      with its old Anterior/Posterior map) keeps that map exactly, while its
+//      program still becomes the new two days from a clean slate.
+//   4. Whatever the map says, his first Day is Anterior and his deck shows no
+//      day pill.
 //
 // To verify this test is real: make migrateJessiSplit always return a
-// schedule. (2) fails with Friday back.
+// schedule. (2) and (3) fail with the map rewritten.
 
 const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
+const { readDeckNames } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 
 const NS = 'gym-local:';
 
-const FULL_BODY_MAP = [
-    ['Monday', 1], ['Tuesday', 1], ['Wednesday', 1], ['Thursday', 1],
-    ['Friday', 1], ['Saturday', 1], ['Sunday', 1],
-];
-// What every Jessi device held before revision 14 — the state it migrates FROM.
-const OLD_MAP = [
-    ['Monday', 2], ['Tuesday', 1], ['Wednesday', 2], ['Thursday', 1],
-    ['Friday', 2], ['Saturday', 1], ['Sunday', 1],
-];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const FULL_BODY_MAP = DAYS.map(d => [d, 1]);
+// What a revision-13 device carries: a valid two-day map of his own.
+const OLD_MAP = [['Monday', 2], ['Tuesday', 1], ['Wednesday', 2], ['Thursday', 1],
+    ['Friday', 2], ['Saturday', 1], ['Sunday', 1]];
 
-// The seeded device's program, at revision 13's order. This used to be one
-// pair of constants serving as both the seed and the expectation, which held
-// only while 14 was schedule-only. Revision 15 reorders both days, so the
-// device crossing from 13 lands on a different order than it was seeded with
-// and the two have to be spelled out separately.
-const REV13_ANTERIOR = ['Tricep Extensions', 'Chest Press', 'Incline Chest Press', 'Chest Flies',
-    'Shoulder Press', 'Lateral Raises', 'Overhead Tricep Extensions', 'Ab Crunches',
-    'Leg Press', 'Leg Extensions'];
-const REV13_POSTERIOR = ['Recline Curls', 'Shoulder Flexion Curls', 'Sagittal Plane Pullovers',
-    'Transverse Plane Rows', 'Kelso Shrugs', 'Frontal Plane Pulldowns', 'Back Extensions',
-    'Hip Adduction', 'Calf Raises'];
+const ANTERIOR_FIRST = ['Chest Flies', 'Low to High Flies', 'High to Low Flies', 'Chest Press'];
 
-// Revision 18's one day. Same movements as the seed, nothing added or dropped.
-const FULL_BODY = [
-    'Chest Flies', 'Chest Press', 'Incline Chest Press', 'Recline Curls',
-    'Shoulder Flexion Curls', 'Overhead Tricep Extensions', 'Ab Crunches',
-    'Sagittal Plane Pullovers', 'Lateral Raises', 'Frontal Plane Pulldowns',
-    'Tricep Extensions', 'Kelso Shrugs', 'Transverse Plane Rows', 'Shoulder Press',
-    'Back Extensions', 'Leg Press', 'Hip Adduction', 'Calf Raises', 'Leg Extensions'];
+const row = (category, order) => (name) => ({
+    id: 'j-' + name.toLowerCase().replace(/\s+/g, '-'), name, category, order,
+    typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
+});
 
-function rev13Config() {
-    const mk = (category) => (name, order) => ({
-        id: 'j-' + name.toLowerCase().replace(/\s+/g, '-'), name, category, order,
-        typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
-    });
+function fullBodyConfig() {
+    const names = ['Chest Flies', 'Chest Press', 'Incline Chest Press', 'Recline Curls', 'Leg Extensions'];
     return {
-        version: 2,
-        categories: ['Anterior', 'Posterior'],
-        minimalistPrTracking: true,
-        repsDropdown: { min: 5, max: 8 },
-        coachPreset: 'jessi',
-        splitRevision: 13,
-        days: { 1: REV13_ANTERIOR.map(mk('Anterior')), 2: REV13_POSTERIOR.map(mk('Posterior')) },
+        version: 2, categories: ['Full Body'], minimalistPrTracking: true,
+        repsDropdown: { min: 5, max: 8 }, coachPreset: 'jessi', splitRevision: 19,
+        days: { 1: names.map((n, i) => row('Full Body', i)(n)) },
+    };
+}
+function rev13Config() {
+    return {
+        version: 2, categories: ['Anterior', 'Posterior'], minimalistPrTracking: true,
+        repsDropdown: { min: 5, max: 8 }, coachPreset: 'jessi', splitRevision: 13,
+        days: {
+            1: ['Tricep Extensions', 'Chest Press'].map((n, i) => row('Anterior', i)(n)),
+            2: ['Recline Curls', 'Calf Raises'].map((n, i) => row('Posterior', i)(n)),
+        },
     };
 }
 
-const scheduleFrom = (map) => ({
-    version: 2,
+const scheduleFrom = (map, total) => ({
+    version: 2, totalWorkoutDays: total, scheduleIsExplicit: true,
     workoutDays: map.map(([dayOfWeek, workoutDayNumber]) => ({ dayOfWeek, workoutDayNumber })),
-    totalWorkoutDays: 2,
-    scheduleIsExplicit: true,
 });
 
 const readSaved = (page) => page.evaluate((ns) => {
@@ -86,7 +73,7 @@ const readSaved = (page) => page.evaluate((ns) => {
     const sched = JSON.parse(localStorage.getItem(ns + 'gymScheduleConfig'));
     return {
         splitRevision: cfg.splitRevision,
-        days: Object.keys(cfg.days).map(k => cfg.days[k].map(e => e.name)),
+        days: Object.keys(cfg.days).map(k => cfg.days[k].length),
         schedule: sched.workoutDays.map(d => [d.dayOfWeek, d.workoutDayNumber]),
         total: sched.totalWorkoutDays,
         explicit: sched.scheduleIsExplicit,
@@ -98,6 +85,15 @@ async function reload(page) {
     await waitForApp(page);
 }
 
+async function seedAndLoad(page, config, schedule) {
+    await seedPublicApp(page, { exerciseConfig: config, workoutHistory: [], schedule });
+    await page.evaluate((ns) => {
+        localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
+        localStorage.setItem(ns + 'hasSeenTutorial', 'true');
+    }, NS);
+    await reload(page);
+}
+
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
@@ -106,31 +102,23 @@ async function reload(page) {
         const errors = attachConsole(page);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
-        await seedPublicApp(page, {
-            exerciseConfig: rev13Config(), workoutHistory: [], schedule: scheduleFrom(OLD_MAP),
-        });
-        await page.evaluate((ns) => {
-            localStorage.setItem(ns + 'jessiFullBodyMigrationApplied5', 'true');
-            localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
-            localStorage.setItem(ns + 'hasSeenTutorial', 'true');
-        }, NS);
-        await reload(page);
-
-        // --- 1. The one-day map lands ----------------------------------------
+        // --- 1. The one-day map is replaced by a two-day one --------------------
+        await seedAndLoad(page, fullBodyConfig(), scheduleFrom(FULL_BODY_MAP, 1));
         const saved = await readSaved(page);
         const m = publicAppSource().match(/const JESSI_SPLIT_REVISION\s*=\s*(\d+)/);
-        ok(m && Number(m[1]) >= 16, 'the current revision is at least 16');
         eq(saved.splitRevision, Number(m[1]), 'stamped with the current revision');
-        eq(saved.days, [FULL_BODY], 'one Full Body day, in order');
-        eq([...saved.days[0]].sort(), [...REV13_ANTERIOR, ...REV13_POSTERIOR].sort(),
-            'and no movement was added or dropped');
-        eq(saved.schedule, FULL_BODY_MAP, 'every weekday now opens the Full Body day');
-        eq([saved.total, saved.explicit], [1, true], 'one day, explicit');
+        eq(saved.days, [11, 11], 'two days of eleven');
+        eq(saved.schedule.map(([d]) => d), DAYS, 'all seven weekdays');
+        ok(saved.schedule.every(([, n]) => n === 1 || n === 2), 'none points past day 2');
+        eq([saved.total, saved.explicit], [2, true], 'two days, explicit');
+
+        // --- 4. Whatever the map says, Anterior first, no pills -----------------
         const pills = await page.evaluate(() =>
             Array.from(document.querySelectorAll('.day-pill')).map(p => p.textContent.trim()));
-        eq(pills, [], 'a one-day program shows no day pill — a phantom Day 2 from the old map would show two');
+        eq(pills, [], 'his deck has no day pill');
+        eq((await readDeckNames(page)).slice(0, 4), ANTERIOR_FIRST, 'his first Day is Anterior');
 
-        // --- 2. His own change afterwards sticks ------------------------------
+        // --- 2. His own change afterwards sticks ---------------------------------
         await page.evaluate((ns) => {
             const s = JSON.parse(localStorage.getItem(ns + 'gymScheduleConfig'));
             s.workoutDays = s.workoutDays.filter(d => d.dayOfWeek !== 'Friday');
@@ -139,7 +127,13 @@ async function reload(page) {
         await reload(page);
         const after = await readSaved(page);
         eq(after.schedule.map(([d]) => d).includes('Friday'), false,
-            'a day he takes off after the switch stays off — the map still fits the program');
+            'a day he takes off after the switch stays off: the map still fits the program');
+
+        // --- 3. A map that already fits two days is left exactly as it is -------
+        await seedAndLoad(page, rev13Config(), scheduleFrom(OLD_MAP, 2));
+        const kept = await readSaved(page);
+        eq(kept.days, [11, 11], 'the program is the new two days');
+        eq(kept.schedule, OLD_MAP, 'his own two-day map is untouched');
 
         eq(errors, [], 'no console errors');
         console.log("PASS: Jessi's weekday map is rewritten only when it no longer fits his program.");

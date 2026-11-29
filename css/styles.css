@@ -92,13 +92,73 @@
             margin-bottom: 15px;
         }
 
+
+        /* A small text button: the same dark fill, border, radius, size and
+           weight as .modal-btn, but sized to its words and
+           never below a 44px tap target AS RENDERED. Both pages open at
+           initial-scale 0.75, so 44 rendered px is 44 / 0.75 = 59 CSS px; a
+           plain 44px here lands at 33px under the thumb. Header Settings,
+           History's Edit gear, and Manage Exercises' Edit / up / down all
+           share it. */
+        .text-btn,
         .settings-btn {
-            background: none;
-            border: none;
-            color: var(--accent-muted);
-            font-size: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 59px;
+            min-width: 59px;
+            padding: 0 14px;
+            background: #1a1a2a;
+            border: 1px solid #2a2a3a;
+            border-radius: 8px;
+            color: #8a8aa0;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
             cursor: pointer;
-            padding: 4px;
+            transition: all 0.3s;
+        }
+
+        /* The name beside the up / down / Edit buttons in Manage Exercises:
+           free to shrink below its text width and to break an unbroken word,
+           so a long custom name wraps instead of pushing Edit off the row. */
+        .exercise-row-name {
+            min-width: 0;
+            overflow-wrap: anywhere;
+            flex: 1 1 80px;
+        }
+
+        /* The name and its up / down / Edit controls share a line while they
+           fit. In a narrow window the controls drop together below the name,
+           so the name keeps a readable width instead of being squeezed to a
+           few pixels beside three 59px buttons. */
+        .exercise-row-line {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .exercise-row-controls {
+            display: flex;
+            gap: 8px;
+            flex: 0 0 auto;
+        }
+
+        /* The header gear (SettingsButton.jsx) strokes in currentColor, so this
+           is what tints it with the day's accent. */
+        .settings-btn {
+            color: var(--accent-hi);
+        }
+
+        .settings-gear {
+            display: block;
+            flex: none;
+        }
+
+        .text-btn:active,
+        .settings-btn:active {
+            transform: scale(0.98);
         }
 
         .nav {
@@ -208,6 +268,27 @@
             white-space: nowrap;
         }
 
+
+        .pr-flame {
+            flex: none;
+            display: block;
+        }
+
+        /* Text for screen readers only: a 1px clipped box, out of the flex flow
+           so it adds no gap beside the visible "×N". */
+        .pr-sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            clip-path: inset(50%);
+            white-space: nowrap;
+            border: 0;
+        }
+
         .input-row {
             display: flex;
             gap: 10px;
@@ -296,37 +377,6 @@
             color: #666;
         }
 
-        .week-nav {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .week-nav-btn {
-            padding: 8px 16px;
-            background: #1a1a2a;
-            border: 1px solid #2a2a3a;
-            color: #8a8aa0;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-
-        .week-nav-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        .week-title {
-            flex: 1;
-            text-align: center;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
         .history-item {
             background: #0d0d1a;
             border-radius: 12px;
@@ -375,6 +425,198 @@
         .history-exercise-data {
             font-weight: 600;
             flex: none;
+        }
+
+        /* ---- History deck ----
+           The same rail as the Workout deck, but only horizontal drags are
+           the deck's: a vertical one scrolls a card too long for the stage. */
+        .history-deck .deck-stage {
+            touch-action: pan-y;
+        }
+
+        /* Two classes, to win over the plain .card rule further down, whose
+           overflow: hidden would otherwise clip a card taller than the stage. */
+        .card.history-card {
+            min-height: 0;
+            overflow-y: auto;
+            /* Never sideways: a horizontal drag is the deck's, not the card's. */
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            padding: 20px 18px;
+        }
+
+        /* Inside a card the session is the card, so it drops its own box.
+           A date with two sessions stacks them, a hairline apart. */
+        .history-card .history-item {
+            background: none;
+            border: none;
+            border-radius: 0;
+            padding: 0;
+            margin: 0;
+            flex: none;
+        }
+
+        .history-card .history-item + .history-item {
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid #1c1c2c;
+        }
+
+        /* A long unbroken name wraps rather than pushing the row wider. */
+        .history-card .history-exercise-name {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .history-card .history-exercise-data {
+            text-align: right;
+        }
+
+        /* The exercise's time, under its weight and reps. */
+        .history-exercise-time {
+            margin-top: 2px;
+            font-size: 12px;
+            font-weight: 400;
+            color: #777;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* The total after the day label reads as a figure, not part of the
+           spaced capitals: "PUSH · 58m". */
+        .history-total {
+            text-transform: none;
+            letter-spacing: normal;
+            font-weight: 600;
+        }
+
+        .history-time-note {
+            margin-top: 10px;
+            color: #777;
+            font-size: 12px;
+        }
+
+        .history-card .history-date {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .history-date-text {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .history-day-label {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--accent-muted);
+        }
+
+        /* Edit: the outline gear, one per session. Bordered like the other
+           small buttons and never below a 44px tap target AS RENDERED: the
+           app opens at initial-scale 0.75, so 44 / 0.75 = 59 CSS px. */
+        .history-edit {
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 59px;
+            min-height: 59px;
+            padding: 0;
+            background: #1a1a2a;
+            border: 1px solid #2a2a3a;
+            border-radius: 8px;
+            color: var(--accent-muted);
+            cursor: pointer;
+        }
+
+        .history-edit:active {
+            transform: scale(0.98);
+        }
+
+        .settings-gear {
+            display: block;
+            flex: none;
+        }
+
+        .history-rest {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            font-size: 16px;
+        }
+
+        /* The 7-day jumps beside the 1-day arrows. */
+        .history-jump {
+            flex: none;
+            min-height: 44px;
+            padding: 0 12px;
+            background: #1a1a2a;
+            border: 1px solid #2a2a3a;
+            border-radius: 8px;
+            color: #8a8aa0;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        /* Tap targets: a phone renders at 0.75 scale, so 44px under the thumb
+           is 59 CSS px. These controls look smaller than that, so each gets an
+           invisible pad that grows its hit area to 59px without moving
+           anything. min() leaves a control already 59px or more alone. */
+        .deck-arrow,
+        .history-jump,
+        .switch,
+        .settings-day .day-pill {
+            position: relative;
+        }
+
+        .deck-arrow::after,
+        .history-jump::after,
+        .switch::after,
+        .settings-day .day-pill::after {
+            content: '';
+            position: absolute;
+            top: min(0px, calc((59px - 100%) / -2));
+            bottom: min(0px, calc((59px - 100%) / -2));
+            left: min(0px, calc((59px - 100%) / -2));
+            right: min(0px, calc((59px - 100%) / -2));
+        }
+
+        /* In the History footer the arrows sit in a row of controls 8-10px
+           apart, so a full 59px pad would cover the neighbouring Week button.
+           Each arrow keeps its pad on the side facing the date (nothing to
+           hit there) and only half the gap on the side facing a Week button. */
+        .history-foot .deck-arrow::after {
+            left: -4px;
+            right: min(0px, calc(100% + 4px - 59px));
+        }
+
+        .history-foot .deck-arrow[aria-label="Next day"]::after {
+            left: min(0px, calc(100% + 4px - 59px));
+            right: -4px;
+        }
+
+        .history-jump:disabled {
+            background: #0d0d1a;
+            color: #555;
+            cursor: not-allowed;
+        }
+
+        .history-foot {
+            gap: 8px;
+        }
+
+        .history-foot .deck-count {
+            margin-bottom: 0;
         }
 
         .empty-state {
@@ -535,6 +777,53 @@
 
         .modal-btn:active {
             transform: scale(0.98);
+        }
+
+        /* An on/off switch (the Enabled field in an exercise's Settings
+           form). The checkbox stays in the DOM, invisible, so it keeps its
+           own focus and label behavior; only the track is painted. */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 22px;
+            flex: none;
+        }
+
+        .switch input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .switch-track {
+            position: absolute;
+            inset: 0;
+            background: #2a2a3a;
+            border-radius: 11px;
+            transition: background 0.2s;
+        }
+
+        .switch-track::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #8a8aa0;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        .switch input:checked + .switch-track {
+            background: var(--accent);
+        }
+
+        .switch input:checked + .switch-track::after {
+            transform: translateX(18px);
+            background: #e8e8f4;
         }
 
         .modal-btn.primary {
@@ -794,11 +1083,6 @@
         .wizard-btn:disabled {
             opacity: 0.3;
             cursor: not-allowed;
-        }
-
-        .wizard-icon {
-            font-size: 64px;
-            margin-bottom: 20px;
         }
 
         .exercise-preview {
@@ -1397,6 +1681,17 @@
             margin-bottom: 6px;
         }
 
+        /* The user's hint under the name: small and grey, one line. Meant to be
+           glanced at, not read. */
+        .card-open-hint {
+            margin: -2px 0 6px;
+            font-size: 12px;
+            color: #5c5c74;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .logged-chip {
             padding: 3px 9px;
             border-radius: 999px;
@@ -1611,6 +1906,32 @@
             font-variant-numeric: tabular-nums;
         }
 
+        /* The quick edit's clock wears the same face but is its own class, so
+           .kb-open does not hide it while a hint is being typed. */
+        .exercise-clock {
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* A downward swipe on a card pulls its settings down over it. */
+        .modal.quick-edit .exercise-clock {
+            margin: -8px 0 12px;
+        }
+
+        .modal.quick-edit {
+            animation: quickEditIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes quickEditIn {
+            from { transform: translateY(-100%); }
+        }
+
         .session-clock-label {
             font-size: 11px;
             font-weight: 600;
@@ -1750,6 +2071,7 @@
            scaled into illegibility. */
         .kb-open .breakdown,
         .kb-open .card-last,
+        .kb-open .card-open-hint,
         .kb-open .hero-tag {
             display: none;
         }

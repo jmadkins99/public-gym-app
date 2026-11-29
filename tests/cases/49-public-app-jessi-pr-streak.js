@@ -156,17 +156,17 @@ async function readBadge(page, name) {
         const card = document.querySelector(sel);
         if (!card) return { missing: true };
         const el = card.querySelector('.streak-badge');
-        return { badge: el ? el.textContent.trim() : null };
+        return { badge: el ? window.pillView(el).visible : null };
     }, ACTIVE);
 }
 
 // Jessi's dropdown runs 5-8, and getMinimalistPR bumps once reps hit maxReps (8).
 const ROUNDS = [
     { weight: '100', reps: '6', daysAgo: 11, badge: null,   why: 'the first session is a baseline, not an improvement' },
-    { weight: '100', reps: '7', daysAgo: 9,  badge: '🔥 1', why: 'reps up at the same weight is the first improvement; the badge turns on at 1' },
-    { weight: '100', reps: '8', daysAgo: 7,  badge: '🔥 2', why: 'hitting the top of the range keeps it climbing' },
-    { weight: '105', reps: '6', daysAgo: 5,  badge: '🔥 3', why: 'the weight bump extends the streak despite reps resetting' },
-    { weight: '105', reps: '7', daysAgo: 3,  badge: '🔥 4', why: 'climbing resumes after the bump' },
+    { weight: '100', reps: '7', daysAgo: 9,  badge: 'PR', why: 'reps up at the same weight is the first improvement; the badge turns on at 1' },
+    { weight: '100', reps: '8', daysAgo: 7,  badge: '×2', why: 'hitting the top of the range keeps it climbing' },
+    { weight: '105', reps: '6', daysAgo: 5,  badge: '×3', why: 'the weight bump extends the streak despite reps resetting' },
+    { weight: '105', reps: '7', daysAgo: 3,  badge: '×4', why: 'climbing resumes after the bump' },
 ];
 
 (async () => {

@@ -50,6 +50,7 @@
             if (previousReps >= maxReps) {
                 return {
                     type: 'strength',
+                    weight: previousExercise.weight,
                     message: 'Strength Gains Detected - Weight Increase Recommended',
                     borderColor: '#4CAF50',
                     textColor: '#4CAF50'
@@ -60,6 +61,7 @@
             if (previousReps < minReps) {
                 return {
                     type: 'technique',
+                    weight: previousExercise.weight,
                     message: 'Technique Opportunity Detected - Weight Decrease Recommended',
                     borderColor: '#ff9500',
                     textColor: '#ff9500'
@@ -74,10 +76,26 @@
         // session hit maxReps, plus a "Plateau detected" flag after six
         // identical sessions. No downweight.
 
+        // The weight one PR bump above `lastWeight` and the real jump to it, or
+        // null when a cable stack exercise has nothing heavier to make. The
+        // snap onto the stack can widen the step, so the jump is re-measured.
+        // Both PR paths (minimalist and advanced) call this.
+        function nextBumpWeight(exerciseConfig, lastWeight) {
+            let increment = getWeightIncrement(exerciseConfig);
+            let weight = lastWeight + increment;
+            if (resolveCableStack(exerciseConfig)) {
+                weight = snapToCableStack(weight);
+                if (weight <= lastWeight) return null;
+                increment = weight - lastWeight;
+            }
+            return { weight, increment };
+        }
+
         // Takes the exercise rather than its id so the step can read the
         // client's saved `increment` (see resolveIncrement in plateConfig.js).
         function getMinimalistPR(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
 
             const today = new Date();
@@ -107,12 +125,14 @@
             if (previousReps < previousExercise.maxReps) return null;
 
             const lastWeight = parseFloat(previousExercise.weight);
-            const increment = getWeightIncrement(exerciseConfig);
+            // Topped out on the cable stack: nothing heavier, so carry forward.
+            const bump = nextBumpWeight(exerciseConfig, lastWeight);
+            if (!bump) return null;
             return {
-                weight: (lastWeight + increment).toString(),
+                weight: bump.weight.toString(),
                 lastWeight: previousExercise.weight,
                 lastReps: previousExercise.reps,
-                increment
+                increment: bump.increment
             };
         }
 
@@ -222,6 +242,7 @@
         // min) falls back to the client's repsDropdown (Jessi and Ian), or to
         // free typing for everyone else.
         function getRepsDropdownRange(exercise, repsDropdown) {
+            if (usesTypedReps(exercise)) return null;
             const minReps = Number(exercise && exercise.minReps);
             const maxReps = Number(exercise && exercise.maxReps);
             if (Number.isInteger(minReps) && Number.isInteger(maxReps) && minReps >= 2 && minReps <= maxReps) {
@@ -250,6 +271,8 @@
         // keeps the client's dropdown bottom, the only floor that existed then.
         function isFailedSet(entry) {
             if (!entry) return false;
+            // Typed reps (increment 0) have no range, so no bottom to hit.
+            if (entry.repsFloor === null) return false;
             const floor = Number.isInteger(entry.repsFloor) ? entry.repsFloor : prRepFloor;
             if (floor === null) return false;
             const reps = parsePositiveInt(entry.reps);
@@ -370,13 +393,6 @@
                 streak++;
             }
             return streak;
-        }
-
-        // What a PR badge says: "🔥 PR" for a lone improvement, "🔥 N" once the
-        // run is two or more. One helper so History, the logged card and Submit
-        // Day cannot describe the same streak two ways.
-        function prBadgeText(streak) {
-            return streak > 1 ? '🔥 ' + streak : '🔥 PR';
         }
 
         // The mirror image of getMinimalistStagnation: how many consecutive
@@ -526,6 +542,7 @@
         // PR Auto-Regulation: last session hit maxReps+ → bump weight up
         function getPRAutoRegulation(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const previousWorkout = workoutHistory
@@ -543,9 +560,12 @@
             const previousEx = previousWorkout.exercises.find(e => e.id === exerciseId);
             if (!previousEx) return null;
             if (previousEx.reps && parseInt(previousEx.reps) >= (previousEx.maxReps || ADV_MAX_REPS) && previousEx.weight) {
-                const increment = getWeightIncrement(exerciseConfig);
+                const lastWeight = parseFloat(previousEx.weight);
+                const bump = nextBumpWeight(exerciseConfig, lastWeight);
+                if (!bump) return null;
+                const { weight, increment } = bump;
                 return {
-                    weight: (parseFloat(previousEx.weight) + increment).toString(),
+                    weight: weight.toString(),
                     lastWeight: previousEx.weight,
                     lastReps: previousEx.reps,
                     increment
@@ -554,10 +574,32 @@
             return null;
         }
 
+        // The weight of the last submitted session that has real weight and
+        // reps for this exercise: the same lookup the plateau buster decrement
+        // uses, so a newer NA row can't hide the set that drives it.
+        function getLastPRWeight(exerciseId, workoutHistory) {
+            if (!workoutHistory || workoutHistory.length === 0) return null;
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const previousWorkout = workoutHistory
+                .filter(w => {
+                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    if (d > today) return false;
+                    if (d.getTime() === today.getTime() && !w.submitted) return false;
+                    const ex = w.exercises.find(e => e.id === exerciseId);
+                    if (!ex || !ex.reps || ex.reps === 'NA') return false;
+                    if (!ex.weight || ex.weight === 'NA') return false;
+                    return true;
+                })
+                .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+            if (!previousWorkout) return null;
+            return previousWorkout.exercises.find(e => e.id === exerciseId).weight;
+        }
+
         // Plateau buster decrement: last session was plateau buster and they got < minReps →
         // drop weight by the exercise's increment amount
         function getPlateauBusterDecrement(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const previousWorkout = workoutHistory

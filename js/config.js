@@ -13,6 +13,17 @@
             return PR_WEIGHT_INCREMENTS[key] || 2.5;
         };
 
+        // What a streak pill says after its flame: "PR" for a lone PR, "×N" once
+        // the run is two or more sessions long. Every pill (card, History, Day
+        // Breakdown) reads this one rule; formatPRPillLabel is the same pill in
+        // words, for screen readers.
+        function formatPRPill(streak) {
+            return streak > 1 ? '×' + streak : 'PR';
+        }
+        function formatPRPillLabel(streak) {
+            return streak > 1 ? 'PR streak ' + streak : 'PR';
+        }
+
         // ============================================================================
         // EXERCISE WORD BANK
         // ============================================================================

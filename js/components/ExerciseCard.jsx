@@ -15,6 +15,7 @@
                                 prTracking,
                                 advancedPrTracking,
                                 minimalistPrTracking,
+                                isJessi,
                                 repsDropdown,
                                 workoutHistory,
                                 handleInputChange,
@@ -114,10 +115,8 @@
                 (isLogged ? ' logged' : '') +
                 (isCelebrating ? ' pr-celebrating' : '');
             const loggedPRBadge = () => loggedPR ? (
-                <div className="streak-badge logged-pr-badge" data-logged-pr-badge
-                     data-streak={loggedPRStreak > 1 ? loggedPRStreak : undefined}>
-                    {prBadgeText(loggedPRStreak)}
-                </div>
+                <PRPill streak={loggedPRStreak} className="streak-badge logged-pr-badge" data-logged-pr-badge
+                        data-streak={loggedPRStreak > 1 ? loggedPRStreak : undefined} />
             ) : null;
             const exerciseNameWithLoggedPR = (className = 'exercise-name card-open-name') => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
@@ -127,9 +126,16 @@
             );
 
             // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
-            const prRecommendation = prTracking && !isLogged && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
+            // The cable stack sits behind the Jessi gate, so every PR helper
+            // below sees the exercise without a stray cableStack flag elsewhere.
+            const prExercise = gateCableStack(exercise, isJessi);
+            const noBump = isNoBump(exercise);
+            const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
                 ? getPRTrackingRecommendation(exercise.id, workoutHistory)
                 : null;
+            // A cable stack exercise already at the top has no heavier weight to recommend.
+            const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
+                && isAtCableTop(prExercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
@@ -138,20 +144,29 @@
 
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
-            const minimalistPR = showMinimalistPR ? getMinimalistPR(exercise, workoutHistory) : null;
-            const minimalistStagnation = showMinimalistPR && !minimalistPR ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
+            const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            // Sitting at the cable stack's top is the ceiling, not a plateau.
+            const minimalistStagnation = rawStagnation && isAtCableTop(prExercise, rawStagnation.weight) ? null : rawStagnation;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
             const prStreak = minimalistPrTracking && isStandardOrBw ? getPRStreak(exercise.id, workoutHistory) : null;
-            const showPlateauBuster = showAdvancedPR ? isPlateauBuster(exercise.id, workoutHistory) : false;
-            const advPrWeightRecovery = showAdvancedPR ? getPRWeightRecovery(exercise.id, workoutHistory) : null;
-            const advFailedRetry = showAdvancedPR && !advPrWeightRecovery
+            // Increment 0 and the cable stack's top have nothing to bump to, so
+            // neither a banner nor a decrement: same limits as the minimalist path.
+            // The cap is read from the same lookup as the decrement, so a newer
+            // NA row can't mask the capped set. At the limit the retry prompt and
+            // the recovery weight go too: an older plateau flag has no bump to retry.
+            const lastPRWeight = showAdvancedPR ? getLastPRWeight(exercise.id, workoutHistory) : null;
+            const atPrLimit = noBump || (lastPRWeight != null && isAtCableTop(prExercise, lastPRWeight));
+            const showPlateauBuster = showAdvancedPR && !atPrLimit ? isPlateauBuster(exercise.id, workoutHistory) : false;
+            const advPrWeightRecovery = showAdvancedPR && !atPrLimit ? getPRWeightRecovery(exercise.id, workoutHistory) : null;
+            const advFailedRetry = showAdvancedPR && !atPrLimit && !advPrWeightRecovery
                 ? getFailedPlateauBusterRetry(exercise.id, workoutHistory) : null;
             const advAutoRegulation = showAdvancedPR && !advPrWeightRecovery && !advFailedRetry && exercise.type !== 'bodyweight'
-                ? getPRAutoRegulation(exercise, workoutHistory) : null;
+                ? getPRAutoRegulation(prExercise, workoutHistory) : null;
             const advPlateauDecrement = showAdvancedPR && showPlateauBuster && !advPrWeightRecovery && exercise.type !== 'bodyweight'
-                ? getPlateauBusterDecrement(exercise, workoutHistory) : null;
+                ? getPlateauBusterDecrement(prExercise, workoutHistory) : null;
 
             if (exercise.type === 'assault-bike') {
                 const isPROpportunity = previous && previous.rounds;
@@ -214,7 +229,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -303,7 +318,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -397,7 +412,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -477,7 +492,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -511,6 +526,7 @@
                     if (previous?.reps) return String(parseInt(previous.reps) + 1);
                     return '';
                 }
+                if (noBump && previous?.reps) return String(previous.reps);
                 if (minimalistPrTracking && previous?.reps) {
                     return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
                         ? (exercise.minReps || 0).toString()
@@ -652,7 +668,10 @@
 
             // What the hero shows as the rep target: whatever the field below it
             // is actually going to log, so the two can never disagree.
-            const heroReps = data.reps !== undefined ? data.reps
+            const typedReps = usesTypedReps(exercise);
+            const typedRepsValue = data.reps !== undefined ? data.reps : (previous?.reps || '');
+            const heroReps = typedReps ? typedRepsValue
+                : data.reps !== undefined ? data.reps
                 : (repsDropdownOptions ? repsDropdownDefault : (placeholderReps || ''));
 
             return (
@@ -666,9 +685,13 @@
                             tests compare that node's textContent to the bare
                             exercise name. */}
                         {!isLogged && prStreak ? (
-                            <div className="streak-badge" data-streak={prStreak}>🔥 {prStreak}</div>
+                            <PRPill streak={prStreak} className="streak-badge" data-streak={prStreak} />
                         ) : null}
                     </div>
+                    {/* The user's own note for this exercise (Settings). Open
+                        face only; nothing renders when there is no hint. */}
+                    {exercise.hint && exercise.hint.trim()
+                        ? <div className="card-open-hint">{exercise.hint}</div> : null}
 
                     <div className="card-body" ref={fitBox}>
                       <div className="card-fit" ref={fitInner} style={{ transform: 'scale(' + fit + ')' }}>
@@ -706,7 +729,19 @@
                             </div>
                             <div className="input-group">
                                 <label className="input-label">Reps</label>
-                                {repsDropdownOptions ? (
+                                {typedReps ? (
+                                    <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        min="1"
+                                        step="1"
+                                        data-field="reps"
+                                        className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
+                                        value={typedRepsValue}
+                                        onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
+                                        disabled={isLogged}
+                                    />
+                                ) : repsDropdownOptions ? (
                                     <select
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         data-field="reps"
@@ -739,7 +774,7 @@
                         onClick={() => onLog(exercise.id)}
                         disabled={isLogged}
                     >
-                        {isLogged ? '✓ Logged' : 'LOG'}
+                        {isLogged ? 'Logged' : 'LOG'}
                     </button>
                 </div>
             );

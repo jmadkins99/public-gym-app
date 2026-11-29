@@ -98,6 +98,57 @@
             return getConsecutiveWeek(new Date(), workoutHistory);
         }
 
+        // The rows History and Edit render for a stored session.
+        //
+        // Today's roster for the session's day is used only when that day has
+        // one and every id the session stored belongs to it: renames, reorders
+        // and not-yet-logged movements then show through. Otherwise the
+        // session's own stored rows are used, so nothing it logged is hidden
+        // and no movement it never had shows as NA. This matters once a
+        // client's program changes shape under old sessions (Jessi's Full Body
+        // day 1 against a later Anterior day 1). Names in the stored rows are
+        // looked up by id among every current exercise, falling back to the
+        // stored name when nothing matches. Old rows missing newer fields are
+        // returned as they are.
+        //
+        // An exercise switched off in Settings (`enabled === false`) is left
+        // out of a session that did not log it, so it does not show as NA;
+        // where the session logged it, it still shows, so nothing logged is
+        // ever hidden.
+        function getSessionRows(workout, exercisesByDay) {
+            const stored = workout.exercises || [];
+            const storedById = new Map(stored.map(e => [e.id, e]));
+            const roster = (exercisesByDay && exercisesByDay[workout.day]) || [];
+            const rosterIds = new Set(roster.map(e => e.id));
+            const current = new Map();
+            Object.values(exercisesByDay || {}).forEach(list =>
+                (list || []).forEach(e => current.set(e.id, e)));
+            const shown = (e) => current.get(e.id)?.enabled !== false
+                || (storedById.has(e.id) && sessionRowHasData(storedById.get(e.id)));
+
+            if (roster.length > 0 && stored.filter(sessionRowHasData).every(e => rosterIds.has(e.id))) {
+                return roster.filter(shown);
+            }
+            return stored.filter(shown).map(e =>
+                current.has(e.id) ? { ...e, name: current.get(e.id).name } : e);
+        }
+
+        // Whether a stored session row holds anything the user logged. A
+        // session's first log writes a placeholder row for every exercise on
+        // the day (a bodyweight one even carries weight 'Body Weight'), so the
+        // row's presence means nothing; each type is judged on the field its
+        // log fills, and NA is not an answer.
+        function sessionRowHasData(row) {
+            const filled = (v) => !!v && String(v).trim() !== '' && v !== 'NA';
+            if (row.isCardio || row.type === 'cardio') {
+                return filled(row.intensity) || (row.minutes || 0) > 0 || (row.seconds || 0) > 0;
+            }
+            if (row.type === 'assault-bike') return filled(row.rounds);
+            if (row.type === 'stairmaster') return filled(row.time);
+            if (row.type === 'bodyweight') return filled(row.reps);
+            return filled(row.weight) || filled(row.reps);
+        }
+
         // Get week number for a specific date
         function getWeekNumber(date, workoutHistory) {
             return getConsecutiveWeek(date, workoutHistory);
@@ -150,6 +201,26 @@
             removeItem: (key) => localStorage.removeItem(APP_NAMESPACE + key),
         };
 
+        // Device state that must survive a reload but never leak into
+        // tomorrow (Jessi's hand-picked Day). Stored as { date, ...fields };
+        // load() hands back that object, or null when it is missing,
+        // unreadable or from another date.
+        const todayOnlyStorage = {
+            load(key) {
+                try {
+                    const saved = JSON.parse(storage.getItem(key) || 'null');
+                    return saved && saved.date === new Date().toDateString() ? saved : null;
+                } catch (e) {
+                    return null;
+                }
+            },
+            save(key, fields) {
+                storage.setItem(key, JSON.stringify({ date: new Date().toDateString(), ...fields }));
+            },
+            remove(key) {
+                storage.removeItem(key);
+            },
+        };
 
         // Generate UUID for exercises
         function generateUUID() {
@@ -178,7 +249,7 @@
 
         // The longest a single movement is allowed to claim. Past this the
         // number is not wrong-but-plausible, it is nonsense, and the row reports
-        // NA instead of a figure nobody should trust.
+        // OVERLONG_PLACEHOLDER_SECONDS instead, asterisked as a stand-in.
         //
         // It catches two different things with one rule, which is why there is
         // one constant and not two. A stale foreground stamp — a tab brought
@@ -187,7 +258,14 @@
         // cannot close: open a panel, touch nothing else for hours, then log it
         // without reopening. Both arrive here as "this movement claims to have
         // taken longer than any movement takes", and both get the same answer.
+        //
+        // The same 30 minutes also bounds the gap between two LOG presses: a
+        // longer one is a break, and is left out of the session total.
         const MAX_EXERCISE_SECONDS = 30 * 60;
+
+        // What an over-long movement counts as. A set did happen, so a typical
+        // movement's worth is closer to the truth than NA's zero.
+        const OVERLONG_PLACEHOLDER_SECONDS = 5 * 60;
 
         // Reconstruct how long a session took, and how long each movement in it
         // took, from the timestamps logExercise stamps on each exercise.
@@ -204,9 +282,13 @@
         // roster would then attribute a wildly wrong span to whatever sat
         // between them.
         //
-        // A row's `seconds` is null when the movement cannot be honestly timed —
-        // no usable start, or a span so long it is not credible. The caller
-        // renders those NA.
+        // A row's `seconds` is null when the movement has no usable start at
+        // all; the caller renders those NA. A span over MAX_EXERCISE_SECONDS is
+        // replaced by OVERLONG_PLACEHOLDER_SECONDS and flagged `placeholder`.
+        //
+        // The total is the first movement's own time plus, for each later one,
+        // the span back to the previous log. A span over MAX_EXERCISE_SECONDS
+        // is a break, so only that movement's own time is counted for it.
         //
         // Returns null for any workout with no timestamps at all, which is every
         // session logged before this shipped — history is never migrated, so the
@@ -234,7 +316,7 @@
             const foregroundMs = foregroundAt ? new Date(foregroundAt).getTime() : NaN;
 
             const rows = [];
-            let sessionStartMs = null;
+            let totalMs = 0;
 
             for (let i = 0; i < logged.length; i++) {
                 const { entry, loggedMs } = logged[i];
@@ -264,28 +346,27 @@
                     estimated = true;
                 }
 
-                // Refuse a span no single movement plausibly takes. Dropping the
-                // start rather than the row means the movement still appears —
-                // it was performed — but reports NA instead of a figure that
-                // would quietly wreck the session total too.
-                if (startMs !== null && loggedMs - startMs > MAX_EXERCISE_SECONDS * 1000) {
-                    startMs = null;
+                // A span no single movement plausibly takes counts as the
+                // placeholder instead, so it neither reads as a real figure nor
+                // wrecks the session total.
+                let ownMs = startMs === null ? null : loggedMs - startMs;
+                const placeholder = ownMs !== null && ownMs > MAX_EXERCISE_SECONDS * 1000;
+                if (placeholder) {
+                    ownMs = OVERLONG_PLACEHOLDER_SECONDS * 1000;
                     estimated = false;
                 }
 
-                if (i === 0) {
-                    // The session starts where its first movement starts. With
-                    // no usable anchor that is the log itself, which undercounts
-                    // by one movement rather than inventing a start — and is
-                    // what keeps a rejected anchor out of the total as well.
-                    sessionStartMs = startMs !== null ? startMs : loggedMs;
-                }
+                const gapMs = i > 0 ? loggedMs - logged[i - 1].loggedMs : null;
+                totalMs += gapMs !== null && gapMs <= MAX_EXERCISE_SECONDS * 1000
+                    ? gapMs
+                    : (ownMs || 0);
 
                 rows.push({
                     id: entry.id,
                     name: entry.name,
-                    seconds: startMs === null ? null : Math.round((loggedMs - startMs) / 1000),
-                    estimated
+                    seconds: ownMs === null ? null : Math.round(ownMs / 1000),
+                    estimated,
+                    placeholder
                 });
             }
 
@@ -296,7 +377,7 @@
 
             return {
                 totalSeconds: Math.round(
-                    ((live ? liveMs : lastLoggedMs) - sessionStartMs) / 1000),
+                    (totalMs + (live ? liveMs - lastLoggedMs : 0)) / 1000),
                 rows,
                 live
             };

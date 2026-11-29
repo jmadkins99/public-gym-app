@@ -93,7 +93,9 @@ function twoDaySchedule() {
         eq(anchored.length, 1, 'opening the panel stamped exactly one anchor');
 
         await bottomNav(page, 'History');
-        eq(await page.evaluate(() => !!document.querySelector('.deck-stage')), false,
+        // History is a deck too, so look for the Workout one by its exercise card.
+        eq(await page.evaluate(() =>
+            !!document.querySelector('.deck:not(.history-deck)') && !!document.querySelector('.history-deck')), false,
             'the deck is gone while History is up — the state under test is not its own');
 
         await bottomNav(page, 'Workout');
@@ -112,6 +114,17 @@ function twoDaySchedule() {
         await selectDeckDay(page, 2);
         eq(await deckIndex(page), 1, 'switching day goes back to the first card');
         eq(await isRevealed(page), false, 'and closes the open panel');
+
+        // The Day pill is part of the detour too: Day 2 is not the schedule's
+        // Day (every weekday maps to Day 1), so a pill that reset on the way
+        // back would land on Day 1.
+        const activePill = () => page.evaluate(() =>
+            (document.querySelector('.day-pill.active') || {}).getAttribute?.('data-day-type') ?? null);
+        eq(await activePill(), '2', 'Day 2 is the selected pill before the trip');
+        await bottomNav(page, 'History');
+        await bottomNav(page, 'Workout');
+        eq(await activePill(), '2', 'and it is still the selected pill after a History trip');
+        eq(await deckIndex(page), 1, 'on the first card of Day 2');
 
         // === 3. Swiping away still closes, even if History interrupts ===
         await selectDeckDay(page, 1);

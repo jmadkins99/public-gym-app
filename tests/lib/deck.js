@@ -168,6 +168,58 @@ async function bottomNav(page, label) {
     await new Promise((r) => setTimeout(r, 400));
 }
 
+// Two animation frames: React has committed whatever the last event set off.
+// For a case that asserts something did NOT change, where no visible result
+// can be waited on.
+const afterRender = (page) => page.evaluate(() =>
+    new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+// ---- History deck ---------------------------------------------------------
+// History is one card per calendar date on the same rail, so only the card on
+// screen and its two neighbours are mounted. A case that wants every session
+// walks the deck instead of querying the page once.
+const HISTORY_ACTIVE = '.history-deck .deck-slot:not([aria-hidden="true"])';
+
+// Press one of the History footer's controls: 'Previous day', 'Next day',
+// '← Week' or 'Week →'. Returns false if it is missing or disabled.
+async function historyPress(page, label) {
+    const before = await page.evaluate((l) => {
+        const btn = Array.from(document.querySelectorAll('.history-foot button'))
+            .find((b) => b.getAttribute('aria-label') === l || b.textContent.trim() === l);
+        if (!btn || btn.disabled) return null;
+        const shown = document.querySelector('[data-history-shown]').getAttribute('data-history-shown');
+        btn.click();
+        return shown;
+    }, label);
+    if (before === null) return false;
+    // An enabled control always moves the deck, so wait for the date to change.
+    await page.waitForFunction((b) =>
+        document.querySelector('[data-history-shown]').getAttribute('data-history-shown') !== b,
+    { timeout: 20000, polling: 50 }, before)
+        .catch(() => { throw new Error('timed out after 20s waiting for History to move after ' + label); });
+    return true;
+}
+
+// The YYYY-MM-DD of the card on screen.
+const historyShown = (page) => page.evaluate(() =>
+    document.querySelector('[data-history-shown]').getAttribute('data-history-shown'));
+
+// Every session on the deck, newest date first (and in card order within a
+// date), each read by `read` in the page: `read(item)` gets one `.history-item`.
+// Leaves the deck on its newest card.
+async function readHistorySessions(page, read) {
+    const src = read.toString();
+    const collect = () => page.evaluate((sel, src) => {
+        const fn = new Function('return ' + src)();
+        return Array.from(document.querySelectorAll(sel + ' .history-item')).map((i) => fn(i));
+    }, HISTORY_ACTIVE, src);
+    while (await historyPress(page, 'Next day')) { /* to the newest card */ }
+    const all = [];
+    do { all.push(...await collect()); } while (await historyPress(page, 'Previous day'));
+    while (await historyPress(page, 'Next day')) { /* and back */ }
+    return all;
+}
+
 // The start-time anchors the app is holding, keyed by exercise id. This is the
 // half of the timing mechanism that lives outside the workout record.
 const startAnchors = (page, ns = DEFAULT_NS) =>
@@ -383,5 +435,6 @@ module.exports = {
     swipe, swipeFrom, revealCard, isRevealed, logCard,
     activeName, deckPosition, deckIndex, onFinishCard,
     stepTo, selectDeckDay, bottomNav,
-    startAnchors, todayWorkout, readDeckNames, readDeckCard, goToCard, goToCardAndLog, setWeightAndOpen, goToCardById, logCardById, submitDay,
+    HISTORY_ACTIVE, historyPress, historyShown, readHistorySessions,
+    afterRender, startAnchors, todayWorkout, readDeckNames, readDeckCard, goToCard, goToCardAndLog, setWeightAndOpen, goToCardById, logCardById, submitDay,
 };

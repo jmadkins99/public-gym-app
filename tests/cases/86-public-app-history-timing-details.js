@@ -1,36 +1,36 @@
 // What this test covers
 // ----------------------
-// The ⏱️ beside a History entry's pencil in the PUBLIC app: which entries offer
-// one, and that it reports its OWN entry's session rather than the newest.
+// Per-exercise timing on a History card in the PUBLIC app (ticket #26: the
+// week list's stopwatch button and Time modal are gone, and timing lives on
+// the card itself).
 //
-// The Day Breakdown that pops on Submit Day only ever finds TODAY's workout, so
-// without this button the per-movement numbers are visible for a few minutes on
-// the day they were recorded and then invisible forever — saved, and unreadable.
+// The Day Breakdown that pops on Submit Day only ever finds TODAY'S workout,
+// so the card is the only place the per-movement numbers can be read again once
+// the day has rolled over — saved, and otherwise unreadable.
 //
-// Two properties, and the second is the one a naive implementation gets wrong:
+// Properties, and the second is the one a naive implementation gets wrong:
 //
-//   1. A workout with NO timestamps shows no ⏱️ at all. Every session Jessi has
-//      logged to date is in that state, and history is never migrated, so this
-//      is the normal case rather than an edge one. getSessionTiming returning
-//      null is what hides the button — an implementation that renders it
-//      unconditionally offers an empty modal.
+//   1. A workout with NO timestamps shows no times and no total. Every session
+//      Jessi has logged to date is in that state, and history is never
+//      migrated, so this is the normal case rather than an edge one.
+//      getSessionTiming returning null is what hides them.
 //
-//   2. The ⏱️ opens the timing of the entry it sits on. Both fixtures below are
-//      in the same week and both render, so a handler that reaches for "today's
-//      workout" the way the Day Breakdown does passes on entry 0 and fails on
-//      entry 1.
+//   2. A card with two sessions on one date shows each session's OWN timing:
+//      a measured movement reads its real span, an un-anchored one is marked
+//      with an asterisk and the asterisk is explained, and the untimed session
+//      beside it shows none of that. An implementation that times "the date"
+//      rather than the session gets the second one wrong.
 //
-// Also pins that the pencil still works. Her History entries find the edit
-// button by position in `.history-date`; adding a sibling next to it is exactly
-// the kind of change that breaks a selector quietly.
-
+//   3. Each session's Edit gear opens the editor on its own session, and the
+//      old stopwatch button is gone.
+//
 const path = require('path');
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { bottomNav } = require('../lib/deck');
+const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
 
 // Two sessions in the current week: one carrying timestamps, one not. Anchor
 // them to this week's Monday instead of "hours ago" so the case does not fall
@@ -77,23 +77,31 @@ function config() {
     };
 }
 
-const historyItems = (page) => page.evaluate(() =>
-    Array.from(document.querySelectorAll('.history-item')).map(item => ({
-        icons: Array.from(item.querySelectorAll('.history-date button'))
-            .map(b => b.textContent.trim()),
-    })));
+// The sessions on the card on screen, in card order (earliest first).
+const cardSessions = (page) => page.evaluate((sel) =>
+    Array.from(document.querySelectorAll(sel + ' .history-item')).map(item => ({
+        buttons: Array.from(item.querySelectorAll('.history-date button'))
+            .map(b => b.getAttribute('aria-label')),
+        total: (item.querySelector('[data-history-total]') || {}).textContent || null,
+        times: Array.from(item.querySelectorAll('[data-history-time]')).map(t => [
+            t.getAttribute('data-history-time'), t.textContent.trim(),
+        ]),
+        note: (item.querySelector('.history-time-note') || {}).textContent || null,
+    })), HISTORY_ACTIVE);
 
-async function clickIcon(page, itemIndex, icon) {
-    const clicked = await page.evaluate((i, ic) => {
-        const item = document.querySelectorAll('.history-item')[i];
-        if (!item) return false;
-        const btn = Array.from(item.querySelectorAll('.history-date button'))
-            .find(b => b.textContent.includes(ic));
-        if (!btn) return false;
-        btn.click();
-        return true;
-    }, itemIndex, icon);
-    ok(clicked, `history item ${itemIndex} offers a ${icon} button to click`);
+// Opens the gear of the nth session on the card and reads the first weight the
+// editor was opened on, then closes it.
+async function editedWeight(page, nth) {
+    await page.evaluate((sel, n) => {
+        document.querySelectorAll(sel + ' .history-item')[n]
+            .querySelector('button[aria-label="Edit workout"]').click();
+    }, HISTORY_ACTIVE, nth);
+    await page.waitForSelector('.modal input[placeholder="Weight"]', { timeout: 8000 });
+    const weight = await page.evaluate(() =>
+        document.querySelector('.modal input[placeholder="Weight"]').value);
+    await page.evaluate(() => document.querySelector('.modal-overlay').click());
+    await page.waitForFunction(() => !document.querySelector('.modal'), { timeout: 8000 });
+    return weight;
 }
 
 (async () => {
@@ -120,60 +128,34 @@ async function clickIcon(page, itemIndex, icon) {
         await waitForApp(page);
 
         await bottomNav(page, 'History');
-        await page.waitForSelector('.history-item', { timeout: 8000 });
+        await page.waitForSelector('.history-card', { timeout: 8000 });
 
-        // === 1. Which entries offer a stopwatch ========================
-        const items = await historyItems(page);
-        eq(items.length, 2, 'both workouts render in the current week');
-        eq(items[0].icons, ['⏱️', '✏️'],
-            'the timed workout offers a stopwatch before its pencil');
-        eq(items[1].icons, ['✏️'],
-            'a workout with no timestamps offers only a pencil — no stopwatch onto an ' +
-            'empty modal, which is every session logged before this shipped');
+        // === 1. Which sessions show times ================================
+        // Both sit on one card; the earlier one (UNTIMED) comes first.
+        const [untimed, timed] = await cardSessions(page);
+        eq([untimed.buttons, timed.buttons], [['Edit workout'], ['Edit workout']],
+            'both sessions of the date show, each with only its Edit gear — no stopwatch button');
+        eq([untimed.total, untimed.times, untimed.note], [null, [], null],
+            'a workout with no timestamps shows no total and no times — which is every ' +
+            'session logged before this shipped');
 
-        // === 2. It reports its own entry ===============================
-        await clickIcon(page, 0, '⏱️');
-        await page.waitForSelector('[data-timing-total]', { timeout: 8000 });
-
-        const rows = await page.evaluate(() =>
-            Array.from(document.querySelectorAll('[data-timing-row]')).map(r => [
-                r.getAttribute('data-timing-row'),
-                r.textContent.trim(),
-            ]));
-        eq(rows.length, 2, 'both movements of that session are listed');
-        eq(rows[0][0], 'ex-a', 'ordered by when they were logged');
-        ok(/6:00/.test(rows[0][1]),
-            `the measured movement reports its real span (got "${rows[0][1]}")`);
-        ok(!/[*]/.test(rows[0][1]), 'and is not marked as an estimate');
-        ok(/[*]/.test(rows[1][1]),
-            `the un-anchored movement is marked with an asterisk (got "${rows[1][1]}")`);
-
-        const footnote = await page.evaluate(() =>
-            document.querySelector('[data-timing-details]').textContent);
-        ok(/estimated/i.test(footnote),
+        // === 2. Each session reports its own timing ======================
+        eq(timed.times.length, 2, 'both movements of the timed session carry a time');
+        eq(timed.times[0][0], 'ex-a', 'in the roster order');
+        ok(/^6:00$/.test(timed.times[0][1]) && !/[*]/.test(timed.times[0][1]),
+            `the measured movement reports its real span, not as an estimate (got "${timed.times[0][1]}")`);
+        ok(/[*]/.test(timed.times[1][1]),
+            `the un-anchored movement is marked with an asterisk (got "${timed.times[1][1]}")`);
+        ok(/estimated/i.test(timed.note || ''),
             'and the asterisk is explained rather than left as a bare symbol');
+        ok(/ · \d+m/.test(timed.total || ''), `and the session shows its total (got "${timed.total}")`);
 
-        // Close it again.
-        await page.evaluate(() => {
-            const btn = Array.from(document.querySelectorAll('.modal-btn'))
-                .find(b => /close/i.test(b.textContent));
-            if (btn) btn.click();
-        });
-        await page.waitForFunction(() => !document.querySelector('[data-timing-total]'),
-            { timeout: 8000 });
-
-        // === 3. The pencil still opens the editor ======================
-        await clickIcon(page, 1, '✏️');
-        await new Promise(r => setTimeout(r, 400));
-        const editorOpen = await page.evaluate(() =>
-            !!document.querySelector('.modal-overlay') &&
-            !document.querySelector('[data-timing-total]'));
-        ok(editorOpen,
-            'the pencil still opens the edit modal — adding a sibling button next to it ' +
-            'is exactly what breaks a positional selector');
+        // === 3. Each gear edits its own session ==========================
+        eq(await editedWeight(page, 0), '95', 'the first gear edits the untimed session');
+        eq(await editedWeight(page, 1), '100', 'the second gear edits the timed session');
 
         eq(errors, [], `no console errors (got: ${JSON.stringify(errors)})`);
-        console.log('PASS: History offers a stopwatch, and it reads its own entry.');
+        console.log('PASS: a History card shows each session own timing.');
     } finally {
         await browser.close();
         await server.stop();

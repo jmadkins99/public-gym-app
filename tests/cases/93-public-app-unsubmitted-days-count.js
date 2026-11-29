@@ -30,7 +30,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { ACTIVE, bottomNav, goToCardById, logCard, revealCard } = require('../lib/deck');
+const { ACTIVE, HISTORY_ACTIVE, bottomNav, goToCardById, logCard, revealCard } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
 
 const dayOffset = (days, hour) => {
@@ -108,14 +108,14 @@ async function enterSet(page, exerciseId, weight, reps) {
     await new Promise(r => setTimeout(r, 120));
 }
 
-const historyRows = (page) => page.evaluate(() => {
-    const newest = document.querySelector('.history-item');
+const historyRows = (page) => page.evaluate((sel) => {
+    const newest = document.querySelector(sel + ' .history-item');
     if (!newest) return [];
     return Array.from(newest.querySelectorAll('.history-exercise')).map(r => ({
         name: r.querySelector('.history-exercise-name')?.textContent.trim() || null,
         badge: !!r.querySelector('[data-pr-badge]'),
     }));
-});
+}, HISTORY_ACTIVE);
 
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
