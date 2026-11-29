@@ -105,15 +105,16 @@
 
         const jessiNorm = (s) => String(s || '').toLowerCase().trim();
 
-        // A fresh entry for a program movement. Every explicit table value is
-        // kept, a 0 included, so a table row can say "no PR bump" and have it
-        // stick. `cableStack` is true or absent, never false: a table row of
-        // false just leaves the field off.
-        function newJessiEntry(m) {
+        // The one place a program movement becomes an exercise: the coach
+        // preset and the split migration both build from it, so a new table
+        // field is added here once. Every explicit table value is kept, a 0
+        // included, so a table row can say "no PR bump" and have it stick.
+        // `cableStack` is true or absent, never false: a table row of false
+        // just leaves the field off. No typeId or order: callers add theirs.
+        function buildJessiExercise(m) {
             return {
                 id: m.id,
                 name: m.name,
-                typeId: 'standard',
                 sets: 1,
                 minReps: 6,
                 maxReps: 8,
@@ -122,8 +123,13 @@
                 ...(m.increment !== undefined ? { increment: m.increment } : {}),
                 ...(m.cableStack === true ? { cableStack: true } : {}),
                 ...(m.hint !== undefined ? { hint: m.hint } : {}),
-                order: 0,
             };
+        }
+
+        // A fresh saved entry for a program movement: the exercise plus the
+        // typeId and order the saved config carries (callers set the real order).
+        function newJessiEntry(m) {
+            return { ...buildJessiExercise(m), typeId: 'standard', order: 0 };
         }
 
         // Rebuild Jessi's saved program from JESSI_PROGRAM. Pure: returns
@@ -267,18 +273,7 @@
                 splitRevision: JESSI_SPLIT_REVISION,
                 workoutDays: Object.fromEntries(JESSI_PROGRAM.map((day, i) => [i + 1, {
                     name: day.name,
-                    exercises: day.movements.map(m => ({
-                        name: m.name,
-                        id: m.id,
-                        ...(m.startingWeight !== undefined ? { startingWeight: m.startingWeight } : {}),
-                        sets: 1,
-                        minReps: 6,
-                        maxReps: 8,
-                        ...(m.loadType !== undefined ? { loadType: m.loadType } : {}),
-                        ...(m.increment !== undefined ? { increment: m.increment } : {}),
-                        ...(m.cableStack === true ? { cableStack: true } : {}),
-                        ...(m.hint !== undefined ? { hint: m.hint } : {}),
-                    })),
+                    exercises: day.movements.map(buildJessiExercise),
                 }])),
             };
         }

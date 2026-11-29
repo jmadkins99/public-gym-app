@@ -35,6 +35,9 @@ yet. It is the everyday check before a commit.
 
 First run installs the dependencies into `tests/node_modules`.
 
+Fresh checkout or worktree: `npm install --no-package-lock` in `tests/`. The
+lockfile is ignored, so `npm ci` fails there.
+
 **Waiting.** Cases wait for conditions, not clocks — `waitForApp`,
 `waitForStorageKey` and `waitFor` in `lib/browser.js`. When you add a case,
 wait for the thing you actually need and give `waitFor` a label, because that
@@ -61,6 +64,26 @@ The versions in `package.json` must track what `index.html` asks for. `react`
 is pinned to `^18` because React 19 dropped the UMD builds entirely;
 `@babel/standalone` to `^7` because it has since moved to 8.x while
 `index.html` still requests 7.
+
+## Screenshots for a Screenshot check
+
+`tools/screens.js` seeds a client state, walks a list of screens and writes
+a PNG of each at phone (390x844, DPR 2) and desktop (1280x900) sizes:
+
+```bash
+node tests/tools/screens.js <out-dir> tests/tools/screens.example.js
+```
+
+The second argument is a screens module (see `tools/screens.example.js`, a
+seeded client's deck and History): it exports a function that receives the
+lib helpers (`workoutEntry`, `deck`, `pause`) and returns `seed` (what
+`seedPublicApp` takes) and `screens` (a `name` and an optional
+`run(page, helpers)` each).
+Copy the example outside the repo, change the seed and the steps, and point
+the script at it. The script prints each image path. It starts its own server
+on a free port and stops it and Chrome even when a step fails, and it only
+ever touches the `gym-local:` namespace (a seed with another `ns` is refused). It is not a case: `run.sh` only
+reads `cases/`.
 
 ## CI
 
@@ -109,7 +132,11 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 ## How to add a new test
 
 1. Create `cases/NNN-public-app-something-meaningful.js`, using an existing
-   case as a template.
+   case as a template. Pick a number no file in `cases/` uses: `run.sh`
+   refuses to start, in every mode (filtered, `TEST_SHARD`, `--affected`,
+   `TEST_CASES`), when two files share a number, and lists each file
+   involved. Parallel branches can pick the same "next free" number, so
+   expect this on a merge, and renumber one of them.
 2. Write the `// What this test covers` header first: the invariant, and the
    mutation that proves the test real.
 3. Build the minimum state with `lib/state.js` (`seedPublicApp`,
@@ -138,6 +165,7 @@ tests/
 │   ├── select.js      (picks the --affected cases)
 │   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
+├── tools/             (screens.js: screenshots for a Screenshot check; not cases)
 ├── cases/             (each file is one test; runs independently)
 └── fixtures/          (other clients' presets, for 126)
 ```

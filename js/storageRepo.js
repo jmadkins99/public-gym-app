@@ -63,6 +63,16 @@
             const settingsCol = userDoc.collection('settings');
 
             const lastSaved = new Map(); // entryId -> serialized entry
+            // Every exerciseConfig save goes through this chain, in call order:
+            // a link settles once its decision is made and its set() has been
+            // called (or skipped), not when the server acknowledges it, so an
+            // offline set() can't stall later saves. Firestore applies writes
+            // in set() call order, so two reads resolving out of order can't
+            // leave the older write last. clearAll bumps clearGeneration: a
+            // save scheduled before it that hasn't called set() yet skips its read and
+            // its set().
+            let guardChain = Promise.resolve();
+            let clearGeneration = 0;
             // The entryIds this page load has shown to the app or saved. A save
             // deletes only these: if the load fell back to an older device
             // copy (say the device was full), lastSaved still holds cloud
@@ -160,7 +170,38 @@
                 },
 
                 saveExerciseConfig: (config) => {
-                    saveSettingsDoc('exerciseConfig', config);
+                    // Never lower the cloud's splitRevision: a stale tab or an
+                    // old cached copy of the app must not write a pre-migration
+                    // program back over the new one. A config without a numeric
+                    // splitRevision is written unchecked, and so is any save
+                    // when the cloud read fails. The mirror always saves.
+                    const incoming = config && config.splitRevision;
+                    const ref = settingsCol.doc('exerciseConfig');
+                    const payload = sanitize(config); // copy now: the caller may keep editing config
+                    const generation = clearGeneration;
+                    // Enqueue the write (never wait for its acknowledgement:
+                    // offline, Firestore holds it until it can sync). Skipped
+                    // when clearAll ran since this save was scheduled.
+                    const issue = () => {
+                        if (generation === clearGeneration) track(ref.set(payload), 'exerciseConfig');
+                    };
+                    const decide = typeof incoming !== 'number'
+                        ? issue
+                        : () => generation !== clearGeneration ? undefined : ref.get().then((snap) => {
+                            const cloud = snap && snap.exists ? snap.data() : null;
+                            const held = cloud && cloud.splitRevision;
+                            if (typeof held === 'number' && held > incoming) {
+                                console.warn('[repo] cloud exerciseConfig is at revision ' + held +
+                                    ', newer than ' + incoming + '; save skipped');
+                                return;
+                            }
+                            issue();
+                        }, issue);
+                    pendingWrites++; // covers the wait for the decision
+                    guardChain = guardChain
+                        .then(decide)
+                        .catch((e) => { console.warn('[repo] exerciseConfig write failed:', e); })
+                        .then(() => { pendingWrites--; });
                     mirror.saveExerciseConfig(config);
                 },
                 saveScheduleConfig: (schedule) => {
@@ -178,6 +219,7 @@
                     ['exerciseConfig', 'scheduleConfig', 'setupCompleted', 'meta']
                         .forEach((docId) => batch.delete(settingsCol.doc(docId)));
                     lastSaved.clear();
+                    clearGeneration++;
                     return batch.commit()
                         .catch((e) => console.warn('[repo] cloud clear failed:', e))
                         .then(() => mirror.clearAll());
