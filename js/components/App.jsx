@@ -1430,6 +1430,12 @@
                             updateExerciseName={updateExerciseName}
                             moveExercise={moveExercise}
                             schedule={schedule}
+                            showCableStack={(() => {
+                                // Jessi only: read the saved config's own stamp, the
+                                // same one buildExerciseConfig carries forward.
+                                try { return isJessiConfig(JSON.parse(storage.getItem('gymExerciseConfig'))); }
+                                catch (e) { return false; }
+                            })()}
                         />
                     )}
 

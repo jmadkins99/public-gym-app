@@ -1,6 +1,6 @@
         const { useState, useEffect, useRef, useMemo } = React;
 
-        function SettingsModal({ onClose, onExport, onImport, onReset, exercisesByDay, updateExerciseName, moveExercise, schedule }) {
+        function SettingsModal({ onClose, onExport, onImport, onReset, exercisesByDay, updateExerciseName, moveExercise, schedule, showCableStack }) {
             const fileInputRef = useRef();
             const [settingsView, setSettingsView] = useState('main'); // 'main', 'exercises-1', 'exercises-2', etc.
             const [editingExercise, setEditingExercise] = useState(null);
@@ -12,6 +12,7 @@
             const [tempIncrement, setTempIncrement] = useState('');
             // On the workout or not. Absent on a saved exercise means on.
             const [tempEnabled, setTempEnabled] = useState(true);
+            const [tempCableStack, setTempCableStack] = useState(false);
 
             const handleStartEdit = (exercise) => {
                 setEditingExercise(exercise.id);
@@ -27,6 +28,7 @@
                 setTempLoadType(resolveLoadType(exercise));
                 // Likewise the step the card is using now, saved or default.
                 setTempIncrement(String(resolveIncrement(exercise)));
+                setTempCableStack(exercise.cableStack === true);
             };
 
             const handleSaveEdit = (day, exercise) => {
@@ -45,7 +47,13 @@
                         ...(incrementChanged ? { increment } : {}),
                         // Written only when it changed, so an exercise nobody
                         // switches never grows the key.
-                        ...(tempEnabled !== (exercise.enabled !== false) ? { enabled: tempEnabled } : {})
+                        ...(tempEnabled !== (exercise.enabled !== false) ? { enabled: tempEnabled } : {}),
+                        // Jessi's cable stack switch, written only when it
+                        // changed on a pin row (and not at a 0 step, where the
+                        // switch is hidden).
+                        ...(showCableStack && tempLoadType === 'pin' && Number(tempIncrement) !== 0
+                            && tempCableStack !== (exercise.cableStack === true)
+                            ? { cableStack: tempCableStack } : {})
                     });
                 }
                 setEditingExercise(null);
@@ -55,6 +63,7 @@
                 setTempMaxReps('');
                 setTempLoadType('pin');
                 setTempIncrement('');
+                setTempCableStack(false);
             };
 
             const handleCancelEdit = () => {
@@ -64,6 +73,7 @@
                 setTempMinReps('');
                 setTempMaxReps('');
                 setTempIncrement('');
+                setTempCableStack(false);
             };
 
             if (settingsView.startsWith('exercises-')) {
@@ -250,6 +260,21 @@
                                                                 </div>
                                                             ) : null;
                                                         })()}
+                                                {showCableStack && tempLoadType === 'pin' && tempIncrement !== '0' ? (
+                                                    <div data-field="cable-stack-form" style={{ marginBottom: '12px' }}>
+                                                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }}>
+                                                            <span style={{ fontSize: '12px', color: '#8a8aa0' }}>
+                                                                Dutch gym cable stack PR adjustment
+                                                            </span>
+                                                            <input
+                                                                type="checkbox"
+                                                                data-field="cableStack"
+                                                                checked={tempCableStack}
+                                                                onChange={(e) => setTempCableStack(e.target.checked)}
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                ) : null}
                                                     </>
                                                 )}
                                                 {/* On the workout or not, last in the form.

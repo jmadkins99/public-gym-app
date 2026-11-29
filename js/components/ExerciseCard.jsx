@@ -128,9 +128,12 @@
 
             // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
             const noBump = isNoBump(exercise);
-            const prRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
+            const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
                 ? getPRTrackingRecommendation(exercise.id, workoutHistory)
                 : null;
+            // A cable stack exercise already at the top has no heavier weight to recommend.
+            const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
+                && isAtCableTop(exercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
@@ -140,7 +143,9 @@
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
             const minimalistPR = showMinimalistPR ? getMinimalistPR(exercise, workoutHistory) : null;
-            const minimalistStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            // Sitting at the cable stack's top is the ceiling, not a plateau.
+            const minimalistStagnation = rawStagnation && isAtCableTop(exercise, rawStagnation.weight) ? null : rawStagnation;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.

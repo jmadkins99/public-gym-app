@@ -170,6 +170,14 @@
         // device is one he removed). Anything he added himself goes on the end
         // of the last day, matched by identity, so two with the same name both
         // survive.
+        // Is this saved config Jessi's? The same test migrateJessiSplit opens
+        // with: his numeric `splitRevision` stamp, and no other client's
+        // coachPreset. Never the config's shape. Gates the cable stack switch.
+        function isJessiConfig(config) {
+            if (!config || typeof config.splitRevision !== 'number') return false;
+            return !config.coachPreset || config.coachPreset === 'jessi';
+        }
+
         function migrateJessiSplit(config, workoutHistory, schedule) {
             if (!config || config.version !== 2 || !config.days) return null;
             if (config.coachPreset && config.coachPreset !== 'jessi') return null;

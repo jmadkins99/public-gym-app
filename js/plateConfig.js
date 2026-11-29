@@ -137,6 +137,37 @@
             return isNoBump(exercise);
         }
 
+        // Jessi's Dutch gym cable stack: 6, 10 ... 82 lb, plus two 1.25 lb
+        // microplates that sit on top. HARDCODED on purpose (spec 16, F20);
+        // only his Settings form offers the `cableStack` switch, and on, a PR
+        // suggestion rounds up to a weight the stack can make.
+        const CABLE_STACK_MIN = 6;
+        const CABLE_STACK_STEP = 4;
+        const CABLE_STACK_MAX = 82;
+        const CABLE_STACK_TOP = CABLE_STACK_MAX + 2.5;   // 82 + both microplates = 84.5
+
+        // On only for a pin-loaded exercise, so a switch left on across a
+        // reclassification is inert rather than wrong.
+        function resolveCableStack(exercise) {
+            return !!exercise && exercise.cableStack === true && resolveLoadType(exercise) === 'pin';
+        }
+
+        // Smallest weight the stack can make that is >= w: a stack plate plus
+        // 0, 1 or 2 microplates, capped at CABLE_STACK_TOP. Every value is a
+        // multiple of 0.25, so the float math is exact.
+        function snapToCableStack(w) {
+            const base = CABLE_STACK_MIN + CABLE_STACK_STEP * Math.floor((w - CABLE_STACK_MIN) / CABLE_STACK_STEP);
+            const extra = w - base;
+            const snapped = extra === 0 ? base : extra <= 1.25 ? base + 1.25 : extra <= 2.5 ? base + 2.5 : base + CABLE_STACK_STEP;
+            return Math.min(snapped, CABLE_STACK_TOP);
+        }
+
+        // Sitting at the top of the stack is the ceiling, not a plateau and not
+        // a missed bump: nothing heavier exists to suggest.
+        function isAtCableTop(exercise, weight) {
+            return resolveCableStack(exercise) && parseFloat(weight) >= CABLE_STACK_TOP;
+        }
+
         function resolveIncrement(exercise) {
             const saved = exercise && exercise.increment;
             if (PR_INCREMENT_OPTIONS.includes(saved)) return saved;

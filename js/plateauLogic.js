@@ -50,6 +50,7 @@
             if (previousReps >= maxReps) {
                 return {
                     type: 'strength',
+                    weight: previousExercise.weight,
                     message: 'Strength Gains Detected - Weight Increase Recommended',
                     borderColor: '#4CAF50',
                     textColor: '#4CAF50'
@@ -60,6 +61,7 @@
             if (previousReps < minReps) {
                 return {
                     type: 'technique',
+                    weight: previousExercise.weight,
                     message: 'Technique Opportunity Detected - Weight Decrease Recommended',
                     borderColor: '#ff9500',
                     textColor: '#ff9500'
@@ -108,9 +110,16 @@
             if (previousReps < previousExercise.maxReps) return null;
 
             const lastWeight = parseFloat(previousExercise.weight);
-            const increment = getWeightIncrement(exerciseConfig);
+            let increment = getWeightIncrement(exerciseConfig);
+            let weight = lastWeight + increment;
+            if (resolveCableStack(exerciseConfig)) {
+                weight = snapToCableStack(weight);
+                // Topped out: nothing heavier to make, so carry forward like a 0 increment.
+                if (weight <= lastWeight) return null;
+                increment = weight - lastWeight;   // the real jump, which the snap can widen
+            }
             return {
-                weight: (lastWeight + increment).toString(),
+                weight: weight.toString(),
                 lastWeight: previousExercise.weight,
                 lastReps: previousExercise.reps,
                 increment
@@ -548,9 +557,15 @@
             const previousEx = previousWorkout.exercises.find(e => e.id === exerciseId);
             if (!previousEx) return null;
             if (previousEx.reps && parseInt(previousEx.reps) >= (previousEx.maxReps || ADV_MAX_REPS) && previousEx.weight) {
-                const increment = getWeightIncrement(exerciseConfig);
+                let increment = getWeightIncrement(exerciseConfig);
+                let weight = parseFloat(previousEx.weight) + increment;
+                if (resolveCableStack(exerciseConfig)) {
+                    weight = snapToCableStack(weight);
+                    if (weight <= parseFloat(previousEx.weight)) return null;
+                    increment = weight - parseFloat(previousEx.weight);
+                }
                 return {
-                    weight: (parseFloat(previousEx.weight) + increment).toString(),
+                    weight: weight.toString(),
                     lastWeight: previousEx.weight,
                     lastReps: previousEx.reps,
                     increment
