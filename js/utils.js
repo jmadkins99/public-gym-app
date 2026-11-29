@@ -126,7 +126,7 @@
             const shown = (e) => current.get(e.id)?.enabled !== false
                 || (storedById.has(e.id) && sessionRowHasData(storedById.get(e.id)));
 
-            if (roster.length > 0 && stored.every(e => rosterIds.has(e.id))) {
+            if (roster.length > 0 && stored.filter(sessionRowHasData).every(e => rosterIds.has(e.id))) {
                 return roster.filter(shown);
             }
             return stored.filter(shown).map(e =>

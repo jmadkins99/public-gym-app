@@ -3,6 +3,31 @@
         // SETUP WIZARD COMPONENTS
         // ============================================================================
 
+        // One standard exercise of a built config. A preset may pin the id
+        // (so the fresh-install and existing-device paths agree on one key for
+        // the same movement), a starting weight, how the machine is loaded, a
+        // PR step for one that moves by more than the 2.5 default, and Jessi's
+        // cable stack flag and hint (false and 0 included: an explicit value
+        // sticks). Omitted fields leave the app to guess. Both wizard paths
+        // build through here so a preset's values reach the config either way.
+        function buildStandardExercise(ex, category, idx) {
+            return {
+                id: ex.id || generateUUID(),
+                name: ex.name,
+                category,
+                typeId: 'standard',
+                sets: ex.sets || 3,
+                minReps: ex.minReps || 8,
+                maxReps: ex.maxReps || 12,
+                ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
+                ...(ex.loadType ? { loadType: ex.loadType } : {}),
+                ...(ex.increment !== undefined ? { increment: ex.increment } : {}),
+                ...(ex.cableStack !== undefined ? { cableStack: ex.cableStack } : {}),
+                ...(ex.hint !== undefined ? { hint: ex.hint } : {}),
+                order: idx
+            };
+        }
+
         function WelcomeAnimation({ clientName }) {
             return (
                 <div className="welcome-animation-overlay">
@@ -138,33 +163,7 @@
                                     order: idx
                                 };
                             } else {
-                                return {
-                                    // A preset may pin a stable id so that the
-                                    // fresh-install and existing-device paths
-                                    // agree on one key for the same movement.
-                                    id: ex.id || generateUUID(),
-                                    name: ex.name,
-                                    category: dayData.name,
-                                    typeId: 'standard',
-                                    sets: ex.sets || 3,
-                                    minReps: ex.minReps || 8,
-                                    maxReps: ex.maxReps || 12,
-                                    ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
-                                    // A preset may seed how each machine is
-                                    // loaded, for a client whose gym the
-                                    // name-based rules would guess wrong about.
-                                    // Omitted leaves resolveLoadType to guess.
-                                    ...(ex.loadType ? { loadType: ex.loadType } : {}),
-                                    // Likewise the PR step, for a machine that
-                                    // moves by more than the 2.5 default.
-                                    ...(ex.increment !== undefined ? { increment: ex.increment } : {}),
-                                    // Jessi's preset also seeds the cable
-                                    // stack flag and a hint, false and 0
-                                    // included (an explicit value sticks).
-                                    ...(ex.cableStack !== undefined ? { cableStack: ex.cableStack } : {}),
-                                    ...(ex.hint !== undefined ? { hint: ex.hint } : {}),
-                                    order: idx
-                                };
+                                return buildStandardExercise(ex, dayData.name, idx);
                             }
                         });
                         allCategories.add(dayData.name);
@@ -278,16 +277,7 @@
                                 order: idx
                             };
                         } else {
-                            return {
-                                id: generateUUID(),
-                                name: ex.name,
-                                category: dayData.name,
-                                typeId: 'standard',
-                                sets: ex.sets || 3,
-                                minReps: ex.minReps || 8,
-                                maxReps: ex.maxReps || 12,
-                                order: idx
-                            };
+                            return buildStandardExercise(ex, dayData.name, idx);
                         }
                     });
                     allCategories.add(dayData.name);
