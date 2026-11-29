@@ -21,6 +21,8 @@
 //      runs does not write the config back afterwards.
 //   7. A guarded save whose set() never resolves (fake offline) does not stop a
 //      later save from calling set().
+//   9. Two guarded saves queued before clearAll(): the second never reads the
+//      cloud after the reset, and a replacement save after the reset lands.
 //   8. A guarded save followed by an unguarded one (no splitRevision, such as
 //      an import) lands in call order: the cloud ends at the unguarded one.
 //
@@ -165,6 +167,68 @@ const OFFLINE_PROBE = async ({ configs }) => {
     return called;
 };
 
+// Runs in the page. Two guarded saves are queued, the first get() is held,
+// clearAll() runs, a replacement (unguarded) save follows, then the held get()
+// is released. Returns the cloud config and how many get() calls the fake saw.
+const RESET_QUEUE_PROBE = async ({ cloudConfig, first, second, replacement }) => {
+    const stored = new Map();
+    const pending = [];
+    let gets = 0;
+    const makeDoc = (p) => ({
+        path: p,
+        set: (data) => { stored.set(p, data); return Promise.resolve(); },
+        delete: () => { stored.delete(p); return Promise.resolve(); },
+        get: () => {
+            gets++;
+            const seen = stored.get(p);
+            const snap = { exists: stored.has(p), data: () => seen };
+            return new Promise((resolve) => pending.push(() => resolve(snap)));
+        },
+        collection: (name) => makeCol(p + '/' + name),
+    });
+    const makeCol = (p) => {
+        const col = {
+            doc: (id) => makeDoc(p + '/' + id),
+            get: () => Promise.resolve({ docs: [] }),
+        };
+        col.orderBy = () => col;
+        return col;
+    };
+    window.firebase = { firestore: () => ({
+        collection: (name) => makeCol(name),
+        batch: () => {
+            const paths = [];
+            return {
+                delete: (ref) => { paths.push(ref.path); },
+                commit: () => { paths.forEach((x) => stored.delete(x)); return Promise.resolve(); },
+            };
+        },
+    }) };
+    const path = 'publicUsers/u/settings/exerciseConfig';
+    if (cloudConfig) stored.set(path, cloudConfig);
+    const clone = (c) => JSON.parse(JSON.stringify(c));
+    const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
+    repo.saveExerciseConfig(clone(first));
+    repo.saveExerciseConfig(clone(second));
+    const readDeadline = Date.now() + 5000;
+    while (!pending.length && Date.now() < readDeadline) {
+        await new Promise((r) => setTimeout(r, 5));
+    }
+    if (!pending.length) throw new Error('RESET_QUEUE_PROBE timed out: the first get() never started');
+    await repo.clearAll();
+    repo.saveExerciseConfig(clone(replacement));
+    pending.shift()(); // release the held first read
+    const deadline = Date.now() + 5000;
+    while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
+        while (pending.length) pending.shift()(); // release any later read
+        await new Promise((r) => setTimeout(r, 5));
+    }
+    if (repo.status().pendingWrites > 0) {
+        throw new Error('RESET_QUEUE_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
+    }
+    return { cloud: stored.get(path) || null, gets };
+};
+
 const cfg = (rev, marker) => {
     const c = { marker, days: {} };
     if (rev !== undefined) c.splitRevision = rev;
@@ -227,6 +291,13 @@ const cfg = (rev, marker) => {
         });
         eq(mixed.pendingWrites, 0, 'the guarded and unguarded saves settled');
         eq(mixed.cloud, cfg(undefined, 'import'), 'a guarded then an unguarded save land in call order');
+
+        const queued = await page.evaluate(RESET_QUEUE_PROBE, {
+            cloudConfig: cfg(18, 'base'), first: cfg(19, 'first'), second: cfg(20, 'second'),
+            replacement: cfg(undefined, 'replacement'),
+        });
+        eq(queued.gets, 1, 'a guarded save queued before clearAll does not read the cloud after the reset');
+        eq(queued.cloud, cfg(undefined, 'replacement'), 'a replacement save after clearAll is written');
 
         eq(errors.filter(e => !/offline|write failed|read failed/.test(e)), [], 'no console errors');
         console.log('PASS: a stale revision never overwrites a newer cloud config.');

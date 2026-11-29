@@ -69,7 +69,8 @@
             // offline set() can't stall later saves. Firestore applies writes
             // in set() call order, so two reads resolving out of order can't
             // leave the older write last. clearAll bumps clearGeneration: a
-            // save scheduled before it that hasn't called set() yet skips it.
+            // save scheduled before it that hasn't called set() yet skips its read and
+            // its set().
             let guardChain = Promise.resolve();
             let clearGeneration = 0;
             // The entryIds this page load has shown to the app or saved. A save
@@ -184,8 +185,9 @@
                     const issue = () => {
                         if (generation === clearGeneration) track(ref.set(payload), 'exerciseConfig');
                     };
-                    const decide = typeof incoming === 'number'
-                        ? () => ref.get().then((snap) => {
+                    const decide = typeof incoming !== 'number'
+                        ? issue
+                        : () => generation !== clearGeneration ? undefined : ref.get().then((snap) => {
                             const cloud = snap && snap.exists ? snap.data() : null;
                             const held = cloud && cloud.splitRevision;
                             if (typeof held === 'number' && held > incoming) {
@@ -194,8 +196,7 @@
                                 return;
                             }
                             issue();
-                        }, issue)
-                        : issue;
+                        }, issue);
                     pendingWrites++; // covers the wait for the decision
                     guardChain = guardChain
                         .then(decide)
