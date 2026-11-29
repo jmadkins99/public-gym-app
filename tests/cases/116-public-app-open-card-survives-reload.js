@@ -15,6 +15,10 @@
 //   4. An anchor for a movement already logged today is not resumed.
 //   5. Yesterday's anchor is not resumed.
 //
+// Since F18 a device whose history shows today logged on a Day opens on that
+// Day, so after step 1 every reload lands on Day 2 and "nothing reopened" is
+// read from the deck sitting on card one, not from the Day.
+//
 // Public-specific: the day is a number picked from the client's weekday
 // schedule by an effect that runs after hydration. A restore that only set the
 // day would be overwritten by that effect a moment later, which (1) catches.
@@ -151,8 +155,8 @@ async function seedAnchor(page, id, dateString) {
         // === 2. After a log, a reload opens nothing =======================
         eq(Object.keys(await startAnchors(page, NS)), [], 'logging dropped the anchor');
         await reload(page);
-        eq(await isRevealed(page), false, 'with no anchor, nothing is reopened');
-        eq(await activeDay(page), '1', 'and the day is the ordinary default');
+        eq(await deckPosition(page), '1 of 5', 'with no anchor, nothing is reopened');
+        eq(await activeDay(page), '2', 'and the day follows the logged Day 2 (F18), not the weekday map');
 
         // === 3. Walking away from an open card drops its anchor ===========
         await selectDeckDay(page, 2);
@@ -165,22 +169,22 @@ async function seedAnchor(page, id, dateString) {
             return !raw || !raw.times || !raw.times[id];
         }, NS, ROSTER[2][3]);
         await reload(page);
-        eq(await isRevealed(page), false, 'a card you walked away from is not reopened');
-        eq(await activeDay(page), '1', 'and the day is not dragged back to it');
+        eq(await deckPosition(page), '1 of 5', 'a card you walked away from is not reopened');
+        eq(await activeDay(page), '2', 'and the day stays on the logged Day 2');
 
         // === 4. An anchor for a movement already logged today =============
         await seedAnchor(page, target, await page.evaluate(() => new Date().toDateString()));
         await reload(page);
-        eq(await isRevealed(page), false, 'an anchor for an already-logged movement is not resumed');
-        eq(await activeDay(page), '1', 'and does not switch the day');
+        eq(await deckPosition(page), '1 of 5', 'an anchor for an already-logged movement is not resumed');
+        eq(await activeDay(page), '2', 'and the day stays on the logged Day 2');
 
         // === 5. Yesterday's anchor ========================================
         await seedAnchor(page, ROSTER[2][1], await page.evaluate(() => {
             const d = new Date(); d.setDate(d.getDate() - 1); return d.toDateString();
         }));
         await reload(page);
-        eq(await isRevealed(page), false, 'yesterday\'s anchor is not resumed');
-        eq(await activeDay(page), '1', 'and does not switch the day');
+        eq(await deckPosition(page), '1 of 5', 'yesterday\'s anchor is not resumed');
+        eq(await activeDay(page), '2', 'and the day stays on the logged Day 2');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: the public open card survives a reload with its original start time.');

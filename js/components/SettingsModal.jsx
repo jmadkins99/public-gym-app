@@ -227,6 +227,11 @@
                                                         {(() => {
                                                             const chosen = Number(tempIncrement);
                                                             const effective = getWeightIncrement({ ...exercise, loadType: tempLoadType, increment: chosen });
+                                                            if (chosen === 0) return (
+                                                                <div data-field="increment-hint" style={{ color: '#8a8aa0', fontSize: '12px', marginTop: '-8px', marginBottom: '12px' }}>
+                                                                    0: never bumps. Holds the weight and carries reps over; no plateau warning.
+                                                                </div>
+                                                            );
                                                             return effective !== chosen ? (
                                                                 <div data-field="increment-hint" style={{ color: '#8a8aa0', fontSize: '12px', marginTop: '-8px', marginBottom: '12px' }}>
                                                                     Two-sided: suggests +{effective} lbs

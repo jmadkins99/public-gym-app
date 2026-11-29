@@ -119,10 +119,16 @@
         // exercise from the dropdown in Settings > Manage Day N Exercises > ✏️.
         // Only an explicit choice is stored; absent means "use the name map",
         // which is empty, so the 2.5 default applies. A saved value outside
-        // the four real plate steps is ignored, so a hand-edited backup cannot
+        // the real plate steps (and 0) is ignored, so a hand-edited backup cannot
         // smuggle in a 3 no gym can load. Mirrors the personal app's
         // resolveIncrement, with the name map standing in for its id seeds.
-        const PR_INCREMENT_OPTIONS = [1.25, 2.5, 5, 10];
+        const PR_INCREMENT_OPTIONS = [0, 1.25, 2.5, 4, 5, 10];
+
+        // 0 means "never bump": the exercise is held at its weight, reps carry
+        // over, and no PR path suggests a bump or flags a plateau for it.
+        function isNoBump(exercise) {
+            return resolveIncrement(exercise) === 0;
+        }
 
         function resolveIncrement(exercise) {
             const saved = exercise && exercise.increment;

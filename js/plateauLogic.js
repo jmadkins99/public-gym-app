@@ -78,6 +78,7 @@
         // client's saved `increment` (see resolveIncrement in plateConfig.js).
         function getMinimalistPR(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
 
             const today = new Date();
@@ -526,6 +527,7 @@
         // PR Auto-Regulation: last session hit maxReps+ → bump weight up
         function getPRAutoRegulation(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const previousWorkout = workoutHistory
@@ -558,6 +560,7 @@
         // drop weight by the exercise's increment amount
         function getPlateauBusterDecrement(exerciseConfig, workoutHistory) {
             const exerciseId = exerciseConfig.id;
+            if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const previousWorkout = workoutHistory

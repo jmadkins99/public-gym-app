@@ -52,6 +52,19 @@
             // which picks today's day after hydration and would otherwise
             // overwrite it a moment later.
             const restoredDay = useRef(null);
+            // The calendar date this app believes it is. A tab left open
+            // overnight comes back to the foreground without reloading, so
+            // everything keyed to "today" would otherwise stay on the date the
+            // page loaded on. Only a change of date moves it, never every return.
+            const [today, setToday] = useState(() => new Date().toDateString());
+            const lastChosenOn = useRef(today);
+            useEffect(() => {
+                const onVisible = () => {
+                    if (document.visibilityState === 'visible') setToday(new Date().toDateString());
+                };
+                document.addEventListener('visibilitychange', onVisible);
+                return () => document.removeEventListener('visibilitychange', onVisible);
+            }, []);
 
             // When each exercise's Weight Breakdown panel was opened today,
             // keyed by id — the start half of every movement's clock.
@@ -470,6 +483,11 @@
             //
             // Non-explicit schedules keep the first-entry behavior unchanged,
             // as do explicit ones on a non-training day.
+            //
+            // Runs again when the calendar date changes under an open tab
+            // (`today`, below), so a tab left open overnight re-chooses its Day
+            // when it returns to the foreground instead of staying on
+            // yesterday's.
             useEffect(() => {
                 if (schedule && schedule.workoutDays && schedule.workoutDays.length > 0) {
                     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday',
@@ -483,11 +501,18 @@
                         restoredDay.current = null;
                         return;
                     }
-                    setCurrentDay(todayEntry
+                    const chosen = todayEntry
                         ? todayEntry.workoutDayNumber
-                        : schedule.workoutDays[0].workoutDayNumber);
+                        : schedule.workoutDays[0].workoutDayNumber;
+                    setCurrentDay(chosen);
+                    // A new date moved the Day: forget the open card, so a
+                    // reload cannot restore the other Day's card.
+                    if (lastChosenOn.current !== today) {
+                        if (chosen !== currentDay) closeWeightBreakdown();
+                        lastChosenOn.current = today;
+                    }
                 }
-            }, [schedule]);
+            }, [schedule, today]);
 
             // Whether a row in today's workout was actually logged. A day's
             // record can hold rows with nothing in them, so presence in the
@@ -506,6 +531,30 @@
                 return !!((exercise.weight && exercise.weight.toString().trim() !== '') ||
                           (exercise.reps && exercise.reps.toString().trim() !== ''));
             };
+
+            // The Day another device settled on today. History carries each
+            // session's Day, so if today already has logged rows on a Day and
+            // none on this device's Day, follow it: two devices must not log
+            // today's work onto two Days. Keyed on which Days today has, not on
+            // the history itself, so a Day picked by hand is not undone by an
+            // unrelated history edit.
+            const loggedTodayKey = workoutHistory
+                .filter(w => new Date(w.date).toDateString() === today
+                    && (w.exercises || []).some(hasLoggedData))
+                .map(w => String(w.day)).sort().join(',');
+            useEffect(() => {
+                if (!schedule || !loggedTodayKey) return;
+                const days = loggedTodayKey.split(',');
+                if (days.includes(String(currentDay))) return;
+                const target = Number(days[0]);
+                setCurrentDay(target);
+                // Forget an open card from another Day, but keep one that
+                // belongs to the Day being followed (a reload restoring it).
+                const open = expandedWeightBreakdown;
+                if (open && !(exercisesByDay[target] || []).some(ex => ex.id === open)) {
+                    closeWeightBreakdown();
+                }
+            }, [loggedTodayKey, schedule, today]);
 
             // Restore logged state and workout data from today's workout
             useEffect(() => {
