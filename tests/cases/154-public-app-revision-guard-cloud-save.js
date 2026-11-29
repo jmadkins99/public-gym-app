@@ -17,12 +17,18 @@
 //   4. A failing cloud read lets the write through.
 //   5. Two saves issued back to back (19 then 20) land in call order even when
 //      the cloud reads resolve newest-first: the cloud ends at 20.
-//   6. A save whose cloud read is still pending when clearAll() runs does not
-//      write the config back afterwards.
+//   6. A save whose cloud read is already pending (get() called) when clearAll()
+//      runs does not write the config back afterwards.
+//   7. A guarded save whose set() never resolves (fake offline) does not stop a
+//      later save from calling set().
+//   8. A guarded save followed by an unguarded one (no splitRevision, such as
+//      an import) lands in call order: the cloud ends at the unguarded one.
 //
 // To verify this test is real: in saveExerciseConfig, remove the comparison
 // (always write) and check 1 fails; remove the serialising chain and check 5
-// fails; remove the clearAll generation check and check 6 fails.
+// fails; remove the clearAll generation check and check 6 fails; make a chain
+// link wait for its set() to settle and check 7 fails; write unguarded saves
+// outside the chain and check 8 fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
@@ -59,6 +65,9 @@ const SAVE_PROBE = async ({ cloudConfig, failRead, config }) => {
     const deadline = Date.now() + 5000;
     while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 5));
+    }
+    if (repo.status().pendingWrites > 0) {
+        throw new Error('SAVE_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
     }
     const local = JSON.parse(storage.getItem('gymExerciseConfig'));
     return { cloud: stored.get(path) || null, local };
@@ -106,15 +115,54 @@ const HELD_PROBE = async ({ scenario, cloudConfig, configs }) => {
 
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
-    let cleared = Promise.resolve();
-    if (scenario === 'reset') cleared = repo.clearAll();
-    await cleared;
+    if (scenario === 'reset') {
+        // clearAll must run while the guarded get() is pending, or a generation
+        // check placed only before get() would pass.
+        const readDeadline = Date.now() + 5000;
+        while (!pending.length && Date.now() < readDeadline) {
+            await new Promise((r) => setTimeout(r, 5));
+        }
+        if (!pending.length) throw new Error('HELD_PROBE timed out: the guarded get() never started');
+        await repo.clearAll();
+    }
     const deadline = Date.now() + 5000;
     while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
         if (pending.length) pending.pop()(); // newest read first
         await new Promise((r) => setTimeout(r, 5));
     }
+    if (repo.status().pendingWrites > 0) {
+        throw new Error('HELD_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
+    }
     return { cloud: stored.get(path) || null, pendingWrites: repo.status().pendingWrites };
+};
+
+// Runs in the page. Fake offline: set() never resolves, like Firestore's before
+// the server acknowledges. Saves every config in `configs` back to back and
+// returns the markers whose set() got called, once all have been or 2s pass.
+const OFFLINE_PROBE = async ({ configs }) => {
+    const called = [];
+    const makeDoc = (p) => ({
+        set: (data) => { called.push(data.marker); return new Promise(() => {}); },
+        delete: () => Promise.resolve(),
+        get: () => Promise.resolve({ exists: false, data: () => undefined }),
+        collection: (name) => makeCol(p + '/' + name),
+    });
+    const makeCol = (p) => {
+        const col = {
+            doc: (id) => makeDoc(p + '/' + id),
+            get: () => Promise.resolve({ docs: [] }),
+        };
+        col.orderBy = () => col;
+        return col;
+    };
+    window.firebase = { firestore: () => ({ collection: (name) => makeCol(name) }) };
+    const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
+    configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
+    const deadline = Date.now() + 2000;
+    while (called.length < configs.length && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 5));
+    }
+    return called;
 };
 
 const cfg = (rev, marker) => {
@@ -167,6 +215,18 @@ const cfg = (rev, marker) => {
         });
         eq(reset.pendingWrites, 0, 'the save pending at clearAll settled');
         eq(reset.cloud, null, 'a save pending when clearAll runs does not write the config back');
+
+        const offline = await page.evaluate(OFFLINE_PROBE, {
+            configs: [cfg(19, 'first'), cfg(20, 'second'), cfg(undefined, 'third')],
+        });
+        eq(offline, ['first', 'second', 'third'],
+            'a save whose set() never resolves does not block later saves from calling set()');
+
+        const mixed = await page.evaluate(HELD_PROBE, {
+            scenario: 'order', cloudConfig: cfg(18, 'base'), configs: [cfg(19, 'first'), cfg(undefined, 'import')],
+        });
+        eq(mixed.pendingWrites, 0, 'the guarded and unguarded saves settled');
+        eq(mixed.cloud, cfg(undefined, 'import'), 'a guarded then an unguarded save land in call order');
 
         eq(errors.filter(e => !/offline|write failed|read failed/.test(e)), [], 'no console errors');
         console.log('PASS: a stale revision never overwrites a newer cloud config.');
