@@ -47,7 +47,7 @@
                              closeWeightBreakdown, currentDay, setCurrentDay,
                              totalWorkoutDays, getDayName, prTracking, advancedPrTracking,
                              minimalistPrTracking, repsDropdown, fieldErrors, foregroundAt,
-                             deckIndex, setDeckIndex }) {
+                             deckIndex, setDeckIndex, onEditExercise }) {
             const exercises = getCurrentExercises();
             // One slot past the last exercise is the finish card.
             const finishIndex = exercises.length;
@@ -130,13 +130,23 @@
             // Up on an unrevealed card is the whole point of the screen: it
             // is openWeightBreakdown, which is what stamps startedAt.
             const vertical = {
-                // Downward drags have no meaning here; damp them so the
-                // card feels anchored rather than broken.
+                // Down only needs to hint at moving; damp it so the card
+                // feels anchored rather than broken.
                 damp: (dy) => (dy < 0 ? dy : dy * 0.2),
                 onRelease: (g) => {
                     const flickedUp = g.vy < -FLICK_SPEED && g.dy < -FLICK_MIN_PIXELS;
                     if ((g.dy < -SWIPE_V_PIXELS || flickedUp) && exercise && !isRevealed) {
                         openWeightBreakdown(exercise.id);
+                        return;
+                    }
+                    // Down opens this exercise's Settings form over the deck.
+                    // Nothing here closes the panel or touches the anchor, so
+                    // an open card keeps its startedAt and is still open when
+                    // the form closes. The day pills sit outside the stage, so
+                    // this gesture never reaches them.
+                    const flickedDown = g.vy > FLICK_SPEED && g.dy > FLICK_MIN_PIXELS;
+                    if ((g.dy > SWIPE_V_PIXELS || flickedDown) && exercise && onEditExercise) {
+                        onEditExercise(exercise.id);
                     }
                 },
             };

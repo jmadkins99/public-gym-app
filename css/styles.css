@@ -1793,6 +1793,32 @@
             font-variant-numeric: tabular-nums;
         }
 
+        /* The quick edit's clock wears the same face but is its own class, so
+           .kb-open does not hide it while a hint is being typed. */
+        .exercise-clock {
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+            gap: 6px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* A downward swipe on a card pulls its settings down over it. */
+        .modal.quick-edit .exercise-clock {
+            margin: -8px 0 12px;
+        }
+
+        .modal.quick-edit {
+            animation: quickEditIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes quickEditIn {
+            from { transform: translateY(-100%); }
+        }
+
         .session-clock-label {
             font-size: 11px;
             font-weight: 600;

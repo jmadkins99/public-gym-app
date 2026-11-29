@@ -179,6 +179,14 @@
 
             const [celebration, setCelebration] = useState(null);
             const [showSettings, setShowSettings] = useState(false);
+            // The swipe-down edit over the deck: { id, day } of the card.
+            const [quickEdit, setQuickEdit] = useState(null);
+            // Jessi only: read the saved config's own stamp, the same one
+            // buildExerciseConfig carries forward.
+            const showCableStack = () => {
+                try { return isJessiConfig(JSON.parse(storage.getItem('gymExerciseConfig'))); }
+                catch (e) { return false; }
+            };
             const [showBackupReminder, setShowBackupReminder] = useState(false);
             const [showDayBreakdown, setShowDayBreakdown] = useState(false);
             const [showEditWorkout, setShowEditWorkout] = useState(false);
@@ -1426,14 +1434,26 @@
                             updateExerciseName={updateExerciseName}
                             moveExercise={moveExercise}
                             schedule={schedule}
-                            showCableStack={(() => {
-                                // Jessi only: read the saved config's own stamp, the
-                                // same one buildExerciseConfig carries forward.
-                                try { return isJessiConfig(JSON.parse(storage.getItem('gymExerciseConfig'))); }
-                                catch (e) { return false; }
-                            })()}
+                            showCableStack={showCableStack()}
                         />
                     )}
+
+                    {quickEdit && (() => {
+                        // The card's exercise, looked up on the Day the deck is
+                        // showing: the form edits per day.
+                        const exercise = (exercisesByDay[quickEdit.day] || []).find(e => e.id === quickEdit.id);
+                        return exercise ? (
+                            <QuickEdit
+                                key={quickEdit.id}
+                                exercise={exercise}
+                                day={quickEdit.day}
+                                startedAt={exerciseStartTimes[quickEdit.id] || null}
+                                showCableStack={showCableStack()}
+                                updateExerciseName={updateExerciseName}
+                                onClose={() => setQuickEdit(null)}
+                            />
+                        ) : null;
+                    })()}
 
                     {showDayBreakdown && (
                         <DayBreakdownModal
@@ -1495,6 +1515,7 @@
                             deckIndex={deckIndex}
                             setDeckIndex={setDeckIndex}
                             foregroundAt={lastForegroundAt}
+                            onEditExercise={(id) => setQuickEdit({ id, day: currentDay })}
                         />}
                         {currentView === 'weekly' && <HistoryDeck
                             workoutHistory={workoutHistory}
