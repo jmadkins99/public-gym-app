@@ -4,22 +4,26 @@
 //
 // Usage (from anywhere; needs `npm install --no-package-lock` in tests/):
 //
-//   node tests/tools/screens.js <screens-module> <out-dir>
-//   node tests/tools/screens.js tests/tools/screens.example.js /tmp/shots
+//   node tests/tools/screens.js <out-dir> <screens-module>
+//   node tests/tools/screens.js /tmp/shots tests/tools/screens.example.js
 //
-// <screens-module> is a CommonJS file exporting:
+// <screens-module> is a CommonJS file exporting a function that receives the
+// lib helpers (so a copy outside the repo needs no repo-relative require) and
+// returns the spec:
 //
-//   module.exports = {
+//   module.exports = ({ workoutEntry }) => ({
 //     seed: { exerciseConfig, workoutHistory, schedule },  // lib/state.js seedPublicApp
+//                                                          // (always gym-local:; another `ns` is refused)
 //     screens: [
 //       { name: 'deck' },                                   // shoot as loaded
 //       { name: 'history', run: async (page, h) => { ... } }, // act, then shoot
 //     ],
-//   };
+//   });
 //
 // Screens run in order on one page per size, so a step builds on the last
-// (reload inside `run` to start over). `h` is { pause, clickText, reload,
-// deck } where `deck` is tests/lib/deck.js. Files are `NN-<name>-<size>.png`;
+// (reload inside `run` to start over). In `run`, `h` is { pause, clickText,
+// reload, deck } where `deck` is tests/lib/deck.js. The function's argument
+// is { workoutEntry, deck, pause } (workoutEntry is from tests/lib/state.js). Files are `NN-<name>-<size>.png`;
 // each path is printed. Omit `seed` to start from an empty app (the wizard).
 //
 // It serves the repo on its own free port with tests/lib/server.js and never
@@ -31,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const LIB = path.join(__dirname, '..', 'lib');
 const { launch, waitForApp } = require(path.join(LIB, 'browser'));
-const { seedPublicApp } = require(path.join(LIB, 'state'));
+const { seedPublicApp, workoutEntry } = require(path.join(LIB, 'state'));
 const { start } = require(path.join(LIB, 'server'));
 const { PUBLIC_APP_ROOT } = require(path.join(LIB, 'paths'));
 const deck = require(path.join(LIB, 'deck'));
@@ -68,7 +72,8 @@ async function walk(browser, url, spec, size, outDir) {
         await page.goto(url, { waitUntil: 'networkidle0' });
         if (new URL(page.url()).hostname !== '127.0.0.1') throw new Error('page is not on 127.0.0.1: ' + page.url());
         if (spec.seed) {
-            await seedPublicApp(page, spec.seed);
+            if (spec.seed.ns !== undefined && spec.seed.ns !== NS) throw new Error(`seed.ns must be ${NS} (got ${spec.seed.ns}); real data is never touched`);
+            await seedPublicApp(page, Object.assign({}, spec.seed, { ns: NS }));
             await page.evaluate((ns) => {
                 localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
                 localStorage.setItem(ns + 'hasSeenTutorial', 'true');
@@ -90,9 +95,10 @@ async function walk(browser, url, spec, size, outDir) {
 }
 
 async function main() {
-    const [modArg, outArg] = process.argv.slice(2);
-    if (!modArg || !outArg) throw new Error('usage: node screens.js <screens-module> <out-dir>');
-    const spec = require(path.resolve(modArg));
+    const [outArg, modArg] = process.argv.slice(2);
+    if (!modArg || !outArg) throw new Error('usage: node screens.js <out-dir> <screens-module>');
+    let spec = require(path.resolve(modArg));
+    if (typeof spec === 'function') spec = spec({ workoutEntry, deck, pause });
     if (!Array.isArray(spec.screens) || !spec.screens.length) throw new Error('screens module needs a non-empty `screens` array');
     const outDir = path.resolve(outArg);
     fs.mkdirSync(outDir, { recursive: true });

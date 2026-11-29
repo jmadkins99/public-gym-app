@@ -63,7 +63,7 @@ fi
 DUPES="$(for f in cases/*.js; do
              b="$(basename "$f")"; n="${b%%[!0-9]*}"
              [ -n "$n" ] && echo "$((10#$n)) $b"
-         done | sort -k1,1n -k2 | awk '{c[$1]++; f[$1]=f[$1] "\n  cases/" $2}
+         done | sort -k1,1n -k2 | awk '{n=$1; sub(/^[0-9]+ /, ""); c[n]++; f[n]=f[n] "\n  cases/" $0}
              END {for (k in c) if (c[k] > 1) printf "Case number %s is used by %d files:%s\n", k, c[k], f[k]}')"
 if [ -n "$DUPES" ]; then
     echo "Duplicate case numbers; renumber one file in each group:"

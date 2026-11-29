@@ -71,16 +71,18 @@ is pinned to `^18` because React 19 dropped the UMD builds entirely;
 a PNG of each at phone (390x844, DPR 2) and desktop (1280x900) sizes:
 
 ```bash
-node tests/tools/screens.js tests/tools/screens.example.js <out-dir>
+node tests/tools/screens.js <out-dir> tests/tools/screens.example.js
 ```
 
 The second argument is a screens module (see `tools/screens.example.js`, a
-seeded client's deck and History): it exports `seed` (what `seedPublicApp`
-takes) and `screens` (a `name` and an optional `run(page, helpers)` each).
+seeded client's deck and History): it exports a function that receives the
+lib helpers (`workoutEntry`, `deck`, `pause`) and returns `seed` (what
+`seedPublicApp` takes) and `screens` (a `name` and an optional
+`run(page, helpers)` each).
 Copy the example outside the repo, change the seed and the steps, and point
 the script at it. The script prints each image path. It starts its own server
 on a free port and stops it and Chrome even when a step fails, and it only
-ever touches the `gym-local:` namespace. It is not a case: `run.sh` only
+ever touches the `gym-local:` namespace (a seed with another `ns` is refused). It is not a case: `run.sh` only
 reads `cases/`.
 
 ## CI

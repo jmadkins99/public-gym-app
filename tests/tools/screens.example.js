@@ -1,10 +1,11 @@
 // Example screens module for screens.js: a seeded client's deck and History.
-// Run: node tests/tools/screens.js tests/tools/screens.example.js <out-dir>
-const { workoutEntry } = require('../lib/state');
+// Run: node tests/tools/screens.js <out-dir> tests/tools/screens.example.js
+// Exports a function so a copy outside the repo needs no require: screens.js
+// passes in the lib helpers.
 
 const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(9, 0, 0, 0); return d.toISOString(); };
 
-module.exports = {
+module.exports = ({ workoutEntry }) => ({
     seed: {
         exerciseConfig: {
             version: 2, categories: ['Full Body'], minimalistPrTracking: true,
@@ -25,4 +26,4 @@ module.exports = {
         { name: 'card-revealed', run: (page, h) => h.deck.revealCard(page) },
         { name: 'history', run: async (page, h) => { await h.reload(); await h.deck.bottomNav(page, 'History'); } },
     ],
-};
+});
