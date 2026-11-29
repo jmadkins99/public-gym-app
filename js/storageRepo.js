@@ -160,7 +160,31 @@
                 },
 
                 saveExerciseConfig: (config) => {
-                    saveSettingsDoc('exerciseConfig', config);
+                    // Never lower the cloud's splitRevision: a stale tab or an
+                    // old cached copy of the app must not write a pre-migration
+                    // program back over the new one. A config without a numeric
+                    // splitRevision is written unchecked, and so is any save
+                    // when the cloud read fails. The mirror always saves.
+                    const incoming = config && config.splitRevision;
+                    if (typeof incoming === 'number') {
+                        const ref = settingsCol.doc('exerciseConfig');
+                        const snapshot = sanitize(config); // copy now: the caller may keep editing config
+                        const guarded = Promise.resolve()
+                            .then(() => ref.get())
+                            .then((snap) => {
+                                const cloud = snap && snap.exists ? snap.data() : null;
+                                const held = cloud && cloud.splitRevision;
+                                if (typeof held === 'number' && held > incoming) {
+                                    console.warn('[repo] cloud exerciseConfig is at revision ' + held +
+                                        ', newer than ' + incoming + '; save skipped');
+                                    return null;
+                                }
+                                return ref.set(snapshot);
+                            }, () => ref.set(snapshot));
+                        track(guarded, 'exerciseConfig');
+                    } else {
+                        saveSettingsDoc('exerciseConfig', config);
+                    }
                     mirror.saveExerciseConfig(config);
                 },
                 saveScheduleConfig: (schedule) => {
