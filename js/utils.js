@@ -176,6 +176,26 @@
             removeItem: (key) => localStorage.removeItem(APP_NAMESPACE + key),
         };
 
+        // Device state that must survive a reload but never leak into
+        // tomorrow (Jessi's hand-picked Day). Stored as { date, ...fields };
+        // load() hands back that object, or null when it is missing,
+        // unreadable or from another date.
+        const todayOnlyStorage = {
+            load(key) {
+                try {
+                    const saved = JSON.parse(storage.getItem(key) || 'null');
+                    return saved && saved.date === new Date().toDateString() ? saved : null;
+                } catch (e) {
+                    return null;
+                }
+            },
+            save(key, fields) {
+                storage.setItem(key, JSON.stringify({ date: new Date().toDateString(), ...fields }));
+            },
+            remove(key) {
+                storage.removeItem(key);
+            },
+        };
 
         // Generate UUID for exercises
         function generateUUID() {

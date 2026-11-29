@@ -45,7 +45,7 @@
                              logExercise, completeDay, getCurrentExercises,
                              workoutHistory, expandedWeightBreakdown, openWeightBreakdown,
                              closeWeightBreakdown, currentDay, setCurrentDay,
-                             totalWorkoutDays, getDayName, prTracking, advancedPrTracking,
+                             totalWorkoutDays, hideDayPills, getDayName, prTracking, advancedPrTracking,
                              minimalistPrTracking, repsDropdown, fieldErrors, foregroundAt,
                              deckIndex, setDeckIndex }) {
             const exercises = getCurrentExercises();
@@ -302,7 +302,7 @@
                         rather than inventing a second source for it. Only when
                         there is a choice to make: a one-day program renders no
                         toggle at all, as in the personal app. */}
-                    {totalWorkoutDays > 1 && (
+                    {totalWorkoutDays > 1 && !hideDayPills && (
                     <div className="day-toggle" data-day-type-toggle>
                         {Array.from({ length: totalWorkoutDays }, (_, i) => i + 1).map((dayNum) => (
                             <button
