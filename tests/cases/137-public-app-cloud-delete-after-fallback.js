@@ -11,13 +11,13 @@
 // the old copy as deleted and removed it from the cloud.
 //
 // `createFirestoreRepo` is driven through a fake `firebase` that records every
-// cloud write and delete. Three runs, each on a fresh fake cloud holding
-// sessions A, B and C:
+// cloud write and delete. Two page loads of the repo, each on a fresh fake
+// cloud holding sessions A, B and C, check three things:
 //   1. The device copy fails during load and the device only had A. The next
 //      save (A plus a new session D) sends no cloud delete.
-//   2. In that same fallback session, a session the app was shown (A) or
-//      saved itself (D) is still deleted when a later save leaves it out.
-//   3. After a normal load, a save that leaves B out deletes B from the cloud,
+//   2. Later in that same fallback load, a session the app was shown (A) or
+//      saved itself (D) is still deleted when a save leaves it out.
+//   3. On the second, normal load, a save that leaves B out deletes B from the cloud,
 //      and nothing else. (Edit Workout has no delete-session control; every
 //      history removal reaches the cloud through this same save.)
 //
@@ -28,6 +28,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { workoutEntry } = require('../lib/state');
 
 // Runs in the page. Builds a fake cloud holding `cloud`, a device copy holding
 // `device`, loads a Firestore repo (making the device copy fail when
@@ -84,8 +85,9 @@ const REPO_PROBE = async ({ cloud, device, failDeviceCopy, saves }) => {
 };
 
 const session = (id, date) => ({
-    entryId: id, date, day: 1, week: 1, submitted: true, plateauBusters: [],
-    exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight: '160', reps: '6' }],
+    ...workoutEntry({ date, day: 1,
+        exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight: '160', reps: '6' }] }),
+    entryId: id,
 });
 const A = session('w-a', '2026-11-20T16:00:00.000Z');
 const B = session('w-b', '2026-11-22T16:00:00.000Z');
