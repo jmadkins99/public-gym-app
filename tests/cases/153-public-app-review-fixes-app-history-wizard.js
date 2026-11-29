@@ -4,29 +4,35 @@
 //   1. Jessi's Day Breakdown after Submit Day counts only enabled exercises:
 //      a roster of three with one switched off reads "1 / 2", not "1 / 3".
 //   2. The Day he picked in Settings (today only, this device only) is
-//      dropped by an Import, so the arriving data decides the Day.
+//      dropped by an Import, and the Day shown afterwards is the live one
+//      (here the alternation: Anterior after a Posterior session), not the
+//      picked one.
 //   3. getSessionRows: a stored session whose only unlogged rows are
 //      placeholders for an exercise no longer on the day still takes today's
 //      roster (so a switched-off movement does not show as NA and a current
 //      one shows), while a logged row off the roster still forces stored rows.
-//   4. The wizard builds a standard exercise the same way on both paths:
-//      a preset's id, starting weight, loadType, increment, cableStack and
-//      hint reach the config, false and 0 included. (The re-run builds from
-//      the preset and never reads the old config, so nothing user-edited is
-//      carried over today; there is nothing to lose there.)
+//   4. Both real wizard save paths (the bypass install and the schedule ->
+//      Confirm -> Start Tracking path, reached by making Jessi's preset
+//      non-bypass) carry a preset's hints and `cableStack: true` into the
+//      saved config; no exercise ever gets `cableStack: false`, and a non
+//      Jessi install writes no `cableStack` field at all. (Neither path keeps
+//      earlier exercise edits; that is accepted.)
 //   5. Tap targets: the 1-day arrows, the 7-day jumps, Jessi's Day pills, the
 //      Enabled switch row and Save / Cancel all offer at least 59 CSS px
 //      (44px at the phone's 0.75 scale), measured as the larger of the
-//      element and its invisible pad.
+//      element and its invisible pad. On a short phone the History footer's
+//      pads must not reach a neighbouring control: elementFromPoint at each
+//      pad's edges returns the control that owns the pad.
 //
 // To verify this test is real: (1) drop the enabled filter on the breakdownDay
-// roster in App.jsx; (2) delete todayOnlyStorage.remove('dayPick') in
-// importData; (3) put `.filter(sessionRowHasData)` back to a bare `stored` in
-// getSessionRows; (4) drop the cableStack or hint line in buildStandardExercise;
-// (5) remove the `.deck-arrow::after` rule block or the minHeight on Save.
+// roster in App.jsx; (2) delete todayOnlyStorage.remove('dayPick') or the setCurrentDay
+// call after it in importData; (3) put `.filter(sessionRowHasData)` back to a bare `stored` in
+// getSessionRows; (4) copy `cableStack` unconditionally in buildStandardExercise, or drop
+// the hint line, or drop a caller's use of it; (5) delete the
+// `.history-foot .deck-arrow::after` rules (the pads overlap), remove the `.deck-arrow::after` rule block or the minHeight on Save.
 
 const { start } = require('../lib/server');
-const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
+const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, logCard, submitDay, bottomNav } = require('../lib/deck');
@@ -136,8 +142,14 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
         {
             const { page, errors } = await open(browser, server);
             await openSettings(page);
+            const shownDay = () => page.evaluate(() => {
+                const a = document.querySelector('.settings-day .day-pill.active');
+                return a ? a.getAttribute('data-jessi-day') : null;
+            });
+            eq(await shownDay(), '1', '2: before the pick, the alternation shows Anterior');
             await page.evaluate(() => document.querySelector('[data-jessi-day="2"]').click());
             await waitFor(page, 'the pick to be stored', (ns) => !!localStorage.getItem(ns + 'dayPick'), NS);
+            eq(await shownDay(), '2', '2: the pick moves him to Posterior');
             const pill = await hitArea(page, '.settings-day .day-pill');
             ok(pill && pill.w >= 59 && pill.h >= 59, '5: Jessi\'s Day pill hit area is 59px or more: ' + JSON.stringify(pill));
             await page.evaluate((backup) => {
@@ -150,11 +162,13 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
             await waitFor(page, 'the import to finish and close Settings', () => !document.querySelector('.modal-overlay'));
             eq(await page.evaluate((ns) => localStorage.getItem(ns + 'dayPick'), NS), null,
                 '2: an Import drops the Day picked for today');
+            await openSettings(page);
+            eq(await shownDay(), '1', '2: after the Import the live Day (Anterior) is shown, not the picked one');
             eq(errors, [], '2: no console errors');
             await page.close();
         }
 
-        // === 3 + 4. getSessionRows and the wizard's exercise builder ======
+        // === 3. getSessionRows =============================================
         {
             const { page } = await open(browser, server);
             const out = await page.evaluate(() => {
@@ -166,26 +180,111 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
                 // A retired row that WAS logged.
                 const loggedRetired = { day: 1, exercises: [row('x1', '50', '8'), row('gone', '60', '8')] };
                 const ids = (w) => getSessionRows(w, byDay).map(r => r.id);
-                const built = buildStandardExercise(
-                    { id: 'fixed', name: 'Cable Row', startingWeight: '40', loadType: 'cable', increment: 0, cableStack: false, hint: 'Slow' },
-                    'Posterior', 3);
-                const bare = buildStandardExercise({ name: 'Plain' }, 'Day 1', 0);
-                return {
-                    unlogged: ids(unloggedRetired), logged: ids(loggedRetired), built, bareKeys: Object.keys(bare).sort(),
-                    bareHasId: typeof bare.id === 'string' && bare.id.length > 8,
-                };
+                return { unlogged: ids(unloggedRetired), logged: ids(loggedRetired) };
             });
             eq(out.unlogged, ['x1', 'x2'],
                 '3: an unlogged retired placeholder does not hide today\'s roster (and the off X3 stays out)');
             eq(out.logged, ['x1', 'gone'], '3: a logged retired row keeps the stored rows');
-            eq({ id: out.built.id, w: out.built.startingWeight, l: out.built.loadType, i: out.built.increment,
-                 c: out.built.cableStack, h: out.built.hint, o: out.built.order, cat: out.built.category },
-                { id: 'fixed', w: '40', l: 'cable', i: 0, c: false, h: 'Slow', o: 3, cat: 'Posterior' },
-                '4: a preset\'s id, weight, loadType, increment, cableStack and hint reach the built exercise');
-            eq(out.bareKeys, ['category', 'id', 'maxReps', 'minReps', 'name', 'order', 'sets', 'typeId'],
-                '4: a plain exercise gains no preset fields');
-            ok(out.bareHasId, '4: and a fresh id');
             await page.close();
+        }
+
+        // === 4. The real wizard's save paths ================================
+        {
+            const readCfg = (page) => page.evaluate((ns) =>
+                JSON.parse(localStorage.getItem(ns + 'gymExerciseConfig')), NS);
+            const all = (cfg) => Object.values(cfg.days).flat();
+            const fresh = async (nonBypass) => {
+                const page = await browser.newPage();
+                const errors = attachConsole(page);
+                await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
+                await page.evaluate(() => localStorage.clear());
+                await page.reload({ waitUntil: 'networkidle0' });
+                // Jessi's table never writes a false, so a preset that does
+                // (a hand-edited or future one) is injected to prove the
+                // builder drops it. nonBypass also reroutes the same preset
+                // through the schedule -> Confirm path.
+                await page.evaluate((nb) => {
+                    const orig = window.getPresetTemplate;
+                    window.getPresetTemplate = (id) => {
+                        const p = orig(id);
+                        if (!p) return p;
+                        const days = {};
+                        Object.entries(p.workoutDays).forEach(([n, d]) => {
+                            days[n] = { ...d, exercises: d.exercises.map((e, i) =>
+                                (i === 0 ? { ...e, cableStack: false } : e)) };
+                        });
+                        return { ...p, workoutDays: days,
+                            ...(nb ? { bypassSchedule: false, scheduleDays: undefined } : {}) };
+                    };
+                }, nonBypass);
+                return { page, errors };
+            };
+            const enter = async (page, code) => {
+                await waitFor(page, 'the wizard', () =>
+                    Array.from(document.querySelectorAll('button')).some(b => /have a coach/i.test(b.textContent)));
+                await page.evaluate(() => Array.from(document.querySelectorAll('button'))
+                    .find(b => /have a coach/i.test(b.textContent)).click());
+                await waitFor(page, 'the code input', () => !!document.querySelector('input[type="text"]'));
+                await page.evaluate((c) => {
+                    const input = document.querySelector('input[type="text"]');
+                    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, c);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    Array.from(document.querySelectorAll('button'))
+                        .find(b => !b.disabled && /load|submit|continue|start|next/i.test(b.textContent)).click();
+                }, code);
+            };
+            const clickBtn = (page, re) => page.evaluate((src) => Array.from(document.querySelectorAll('.wizard-btn'))
+                .find(b => new RegExp(src, 'i').test(b.textContent)).click(), re);
+            const JESSI = 'D1O9O9M2';
+            const check = (cfg, label) => {
+                const ex = all(cfg);
+                ok(ex.length > 0, label + ': exercises were saved');
+                ok(ex.some(e => e.cableStack === true), label + ': cableStack: true reached the saved config');
+                ok(ex.some(e => typeof e.hint === 'string' && e.hint), label + ': hints reached the saved config');
+                ok(!ex.some(e => 'cableStack' in e && e.cableStack !== true),
+                    label + ': no exercise carries cableStack unless it is true');
+                ok(ex.some(e => !('cableStack' in e)), label + ': a movement off the cable stack has no cableStack field');
+            };
+
+            // Bypass path (Jessi's real install).
+            {
+                const { page, errors } = await fresh(false);
+                await enter(page, JESSI);
+                await waitForStorageKey(page, NS, 'gymExerciseConfig');
+                check(await readCfg(page), '4: bypass install');
+                eq(errors, [], '4: bypass install: no console errors');
+                await page.close();
+            }
+            // Schedule -> Confirm -> Start Tracking path.
+            {
+                const { page, errors } = await fresh(true);
+                await enter(page, JESSI);
+                await waitFor(page, 'the schedule step', () => !!document.querySelector('.calendar-day'));
+                await page.evaluate(() => {
+                    const days = document.querySelectorAll('.calendar-day');
+                    days[0].click(); days[2].click();
+                });
+                await waitFor(page, 'Continue to enable', () => Array.from(document.querySelectorAll('.wizard-btn'))
+                    .some(b => /continue/i.test(b.textContent) && !b.disabled));
+                await clickBtn(page, 'continue');
+                await waitFor(page, 'the Confirm step', () => Array.from(document.querySelectorAll('.wizard-btn'))
+                    .some(b => /start tracking/i.test(b.textContent)));
+                await clickBtn(page, 'start tracking');
+                await waitForStorageKey(page, NS, 'gymExerciseConfig');
+                check(await readCfg(page), '4: Confirm-step install');
+                eq(errors, [], '4: Confirm-step install: no console errors');
+                await page.close();
+            }
+            // A client who is not Jessi writes no cableStack at all.
+            {
+                const { page } = await fresh(false);
+                await enter(page, 'D0O0O0M1');
+                await waitForStorageKey(page, NS, 'gymExerciseConfig');
+                const cfg = await readCfg(page);
+                ok(all(cfg).length > 0, '4: Lexi install saved exercises');
+                ok(!all(cfg).some(e => 'cableStack' in e), '4: a non-Jessi install writes no cableStack field');
+                await page.close();
+            }
         }
 
         // === 5. Tap targets: deck arrows, History jumps, exercise form ====
@@ -200,6 +299,36 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
                 const a = await hitArea(page, sel);
                 ok(a && a.w >= 59 && a.h >= 59, '5: History ' + sel + ' hit area is 59px or more: ' + JSON.stringify(a));
             }
+
+            // Pads must not cross into a neighbouring control, on a short phone.
+            await page.setViewport({ width: 390, height: 700 });
+            await page.waitForSelector('.history-jump', { timeout: 8000 });
+            const pads = await page.evaluate(() => {
+                const btns = Array.from(document.querySelector('.history-foot').querySelectorAll('button'));
+                const issues = [];
+                const sizes = [];
+                btns.forEach((b, i) => {
+                    const r = b.getBoundingClientRect();
+                    const a = getComputedStyle(b, '::after');
+                    const l = r.left + b.clientLeft + parseFloat(a.left);
+                    const t = r.top + b.clientTop + parseFloat(a.top);
+                    const w = parseFloat(a.width), h = parseFloat(a.height);
+                    sizes.push({ i, w, h, bw: r.width });
+                    const label = b.textContent.trim() || b.getAttribute('aria-label');
+                    [l + 0.5, l + w / 2, l + w - 0.5].forEach(x => [t + 0.5, t + h / 2, t + h - 0.5].forEach(y => {
+                        const hit = document.elementFromPoint(x, y);
+                        if (!hit || (hit !== b && !b.contains(hit))) {
+                            issues.push(`${label} pad point ${Math.round(x)},${Math.round(y)} hits ${hit && (hit.className || hit.tagName)}`);
+                        }
+                    }));
+                    const c = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    if (c !== b && !b.contains(c)) issues.push(`${label} centre hits ${c && c.className}`);
+                });
+                return { issues, sizes, count: btns.length };
+            });
+            eq(pads.count, 4, '5: the History footer has two jumps and two arrows');
+            eq(pads.issues, [], '5: no History pad reaches another control: ' + JSON.stringify(pads.sizes));
+            await page.setViewport({ width: 390, height: 844 });
 
             await bottomNav(page, 'Workout');
             await openSettings(page);

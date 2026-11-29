@@ -591,6 +591,20 @@
             right: min(0px, calc((59px - 100%) / -2));
         }
 
+        /* In the History footer the arrows sit in a row of controls 8-10px
+           apart, so a full 59px pad would cover the neighbouring Week button.
+           Each arrow keeps its pad on the side facing the date (nothing to
+           hit there) and only half the gap on the side facing a Week button. */
+        .history-foot .deck-arrow::after {
+            left: -4px;
+            right: min(0px, calc(100% + 4px - 59px));
+        }
+
+        .history-foot .deck-arrow[aria-label="Next day"]::after {
+            left: min(0px, calc(100% + 4px - 59px));
+            right: -4px;
+        }
+
         .history-jump:disabled {
             background: #0d0d1a;
             color: #555;
