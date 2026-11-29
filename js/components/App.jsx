@@ -419,6 +419,13 @@
                     if (split) {
                         savedConfig = split.config;
                         repo.saveExerciseConfig(split.config);
+                        // The clean slate closes sessions the old program left
+                        // open, so the new Day never logs into one.
+                        if (split.history) {
+                            savedHistory = split.history;
+                            repo.saveHistory(savedHistory);
+                            setWorkoutHistory(savedHistory);
+                        }
                         if (split.schedule) {
                             repo.saveScheduleConfig(split.schedule);
                             setSchedule(split.schedule);

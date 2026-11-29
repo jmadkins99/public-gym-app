@@ -2,26 +2,23 @@
 // ----------------------
 // The path a human actually uses to set Jessi up from scratch: tap "I Have a
 // Coach", enter code D1O9O9M2. On that ONE load the device must hold his whole
-// program — since Sep 2026 (revision 16) one Full Body day of 19 movements,
-// every weekday pointing at it — with each machine's load type, the two 5 lb
-// PR steps, the stable ids, the starting weights, the 5-8 reps dropdown and
-// the splitRevision stamp that lets a later revision reach it.
+// program: since Nov 2026 (revision 20) Josh's 22 exercises on an Anterior and
+// a Posterior day, each with its id, load type pin, PR step, cable stack flag
+// and hint, no starting weight, the 5-8 reps dropdown and the splitRevision
+// stamp that lets a later revision reach it. His weekday map fits two days.
 //
 // Then the drift guard. The coach preset (fresh installs) and
 // migrateJessiSplit (existing devices) must produce the same program; they
 // once drifted for weeks. The old check here refreshed and compared, which
 // could never fail: the preset stamps the CURRENT revision and the migration
 // returns early on it. So this rewinds the stamp by one and reloads, forcing
-// the migration to rebuild the fresh install — which must change nothing.
-// (Both now build from JESSI_PROGRAM, so this is the belt to that brace; test
-// 126 checks the same thing in memory.)
+// the migration to rebuild the fresh install (a clean slate at revision 20)
+// which must change nothing. (Both build from JESSI_PROGRAM, so this is the
+// belt to that brace; test 126 checks the same thing in memory.)
 //
-// Until Sep 2026 this case also pinned resetData clearing Jessi's one-shot
-// flags. The one-shots are retired, so those flags gate nothing.
-//
-// To verify this is real: change one movement's loadType in buildJessiPreset
-// only (not JESSI_PROGRAM) — the load-type assertion fails; or drop
-// splitRevision from buildJessiPreset — the stamp assertion fails.
+// To verify this is real: change one movement's hint in buildJessiPreset only
+// (not JESSI_PROGRAM), or drop cableStack from the preset's rows; or drop
+// splitRevision from buildJessiPreset and the stamp assertion fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
@@ -32,29 +29,16 @@ const { readDeckNames } = require('../lib/deck');
 const NS = 'gym-local:';
 const JESSI_CODE = 'D1O9O9M2';
 
-const FULL_BODY = [
-    'Chest Flies', 'Chest Press', 'Incline Chest Press', 'Recline Curls',
-    'Shoulder Flexion Curls', 'Overhead Tricep Extensions', 'Ab Crunches',
-    'Sagittal Plane Pullovers', 'Lateral Raises', 'Frontal Plane Pulldowns',
-    'Tricep Extensions', 'Kelso Shrugs', 'Transverse Plane Rows', 'Shoulder Press',
-    'Back Extensions', 'Leg Press', 'Hip Adduction', 'Calf Raises', 'Leg Extensions',
-];
-
-// How each machine is loaded, seeded explicitly rather than left to the name
-// guesses. Several disagree with what the names alone would give (Sagittal
-// Plane Pullovers, Back Extensions): the guesses serve clients
-// who type their own names, and these are the machines in the personal app's
-// gym. Key order is program order, since `eq` compares serialised maps.
-const LOAD_TYPES = {
-    'Chest Flies': 'pin', 'Chest Press': 'pin',
-    'Incline Chest Press': 'pin', 'Recline Curls': 'pin',
-    'Shoulder Flexion Curls': 'pin', 'Overhead Tricep Extensions': 'pin', 'Ab Crunches': 'pin',
-    'Sagittal Plane Pullovers': 'pin', 'Lateral Raises': 'pin', 'Frontal Plane Pulldowns': 'pin',
-    'Tricep Extensions': 'pin', 'Kelso Shrugs': 'plate-one-sided',
-    'Transverse Plane Rows': 'plate-one-sided', 'Shoulder Press': 'pin',
-    'Back Extensions': 'pin', 'Leg Press': 'plate-two-sided', 'Hip Adduction': 'pin',
-    'Calf Raises': 'pin', 'Leg Extensions': 'pin',
-};
+const ANTERIOR = ['Chest Flies', 'Low to High Flies', 'High to Low Flies', 'Chest Press',
+    'Tricep Extensions', 'Lateral Raises', 'Overhead Tricep Extensions', 'Lu Raises', 'JM Press',
+    'Leg Extensions', 'Squats'];
+const POSTERIOR = ['Recline Curls', 'Preacher Curls', 'Supinations', 'Wrist Curls',
+    'Sagittal Pulldowns', 'Frontal Pulldowns', 'Ab Crunches', 'Kelso Shrugs', 'Reverse Wrist Curls',
+    'Stiff Legged Deadlift', 'Calf Raises'];
+// Jessi's PR steps (not Josh's): 1.25 unless listed.
+const INCREMENTS = { 'Chest Press': 4, 'Stiff Legged Deadlift': 4, 'Calf Raises': 4, 'Squats': 5,
+    'Recline Curls': 2.5, 'Preacher Curls': 2.5 };
+const NO_CABLE = ['High to Low Flies', 'Squats', 'Recline Curls', 'Preacher Curls', 'Kelso Shrugs', 'Calf Raises'];
 
 const readSaved = (page) => page.evaluate((ns) => ({
     config: JSON.parse(localStorage.getItem(ns + 'gymExerciseConfig')),
@@ -64,6 +48,7 @@ const readSaved = (page) => page.evaluate((ns) => ({
 const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
     id: e.id, name: e.name, category: e.category, order: e.order,
     loadType: e.loadType, increment: e.increment, startingWeight: e.startingWeight,
+    cableStack: e.cableStack, hint: e.hint,
     sets: e.sets, minReps: e.minReps, maxReps: e.maxReps })));
 
 (async () => {
@@ -105,21 +90,24 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
         ok(cfg, 'coach code wrote an exerciseConfig');
 
         // --- The program, on load 1 ---------------------------------------------
-        eq(Object.keys(cfg.days), ['1'], 'one day');
-        eq(cfg.categories, ['Full Body'], 'named Full Body');
-        eq(cfg.days[1].map(e => e.name), FULL_BODY, 'the 19 movements in the Full Body order');
-        eq(Object.fromEntries(cfg.days[1].map(e => [e.name, e.loadType])), LOAD_TYPES,
-            'every movement is seeded with the load type of the machine it is done on');
-        eq(Object.fromEntries(cfg.days[1].filter(e => e.increment !== undefined).map(e => [e.name, e.increment])),
-            { 'Back Extensions': 5, 'Leg Press': 5 },
-            'only Back Extensions and Leg Press carry a 5 lb PR step (Calf Raises stays 2.5 here)');
-        const byName = Object.fromEntries(cfg.days[1].map(e => [e.name, e]));
-        eq([byName['Shoulder Flexion Curls'].id, byName['Shoulder Flexion Curls'].startingWeight],
-            ['actual-preacher-curls', '50'], 'Shoulder Flexion Curls: stable id and starting weight');
-        eq([byName['Chest Press'].id, byName['Chest Press'].startingWeight],
-            ['chest-press', '100'], 'Chest Press: stable id and starting weight');
-        eq([byName['Leg Extensions'].id, byName['Leg Extensions'].startingWeight],
-            ['actual-leg-extensions', '50'], 'Leg Extensions: stable id and starting weight');
+        eq(Object.keys(cfg.days), ['1', '2'], 'two days');
+        eq(cfg.categories, ['Anterior', 'Posterior'], 'named Anterior and Posterior');
+        eq(cfg.days[1].map(e => e.name), ANTERIOR, 'Anterior: the 11 exercises in order');
+        eq(cfg.days[2].map(e => e.name), POSTERIOR, 'Posterior: the 11 exercises in order');
+        const all = [...cfg.days[1], ...cfg.days[2]];
+        eq(all.map(e => e.loadType), all.map(() => 'pin'), 'every exercise is pin-loaded');
+        eq(Object.fromEntries(all.map(e => [e.name, e.increment])),
+            Object.fromEntries(all.map(e => [e.name, INCREMENTS[e.name] || 1.25])), 'his PR steps');
+        eq(all.filter(e => e.cableStack === true).map(e => e.name),
+            all.map(e => e.name).filter(n => !NO_CABLE.includes(n)), 'the cable stack flags');
+        eq(all.filter(e => e.cableStack === false).map(e => e.name), NO_CABLE, 'and the explicit false ones');
+        eq(all.filter(e => !e.hint).map(e => e.name), [], 'every exercise has a hint');
+        eq(all.find(e => e.name === 'Squats').hint, 'Dumbbells', 'Squats: Dumbbells');
+        eq([all.filter(e => e.startingWeight !== undefined).length,
+            all.every(e => e.sets === 1 && e.minReps === 6 && e.maxReps === 8)], [0, true],
+            'no starting weight; one set of 6-8');
+        eq(all.find(e => e.name === 'Chest Press').id,
+            'pecs-transverse-shoulder-adduction-with-elbow-extension', "Josh's id for Chest Press");
         eq(cfg.minimalistPrTracking, true, 'minimalist PR tracking on');
         eq(cfg.repsDropdown, { min: 5, max: 8 }, 'the 5-8 reps dropdown, on the first load');
         eq(cfg.coachPreset, 'jessi', 'stamped as his preset');
@@ -127,17 +115,17 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
         eq(cfg.splitRevision, Number(m[1]), 'stamped with the current revision, so a later one reaches it');
 
         // --- The weekday map --------------------------------------------------------
-        eq(sched.workoutDays.map(d => [d.dayOfWeek, d.workoutDayNumber]), [
-            ['Monday', 1], ['Tuesday', 1], ['Wednesday', 1], ['Thursday', 1],
-            ['Friday', 1], ['Saturday', 1], ['Sunday', 1],
-        ], 'every weekday opens the Full Body day');
-        eq([sched.totalWorkoutDays, sched.scheduleIsExplicit], [1, true], 'one day, explicit');
+        eq(sched.workoutDays.map(d => d.dayOfWeek),
+            ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 'all seven weekdays');
+        ok(sched.workoutDays.every(d => d.workoutDayNumber === 1 || d.workoutDayNumber === 2),
+            'every weekday fits two days');
+        eq([sched.totalWorkoutDays, sched.scheduleIsExplicit], [2, true], 'two days, explicit');
 
         // --- On screen ------------------------------------------------------------
         const pills = await page.evaluate(() =>
             Array.from(document.querySelectorAll('.day-pill')).map(p => p.textContent.trim()));
-        eq(pills, [], 'a one-day program shows no day pill');
-        eq(await readDeckNames(page), FULL_BODY, 'the deck walks the program in order');
+        eq(pills, [], 'his deck has no day pills');
+        eq(await readDeckNames(page), ANTERIOR, 'a fresh install opens Anterior, in order');
 
         // --- Drift guard: rewind the stamp, let the migration rebuild it -----------
         const before = program(cfg);
@@ -155,7 +143,7 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
         eq(rebuilt.schedule, sched, 'and its weekday map is left alone');
 
         eq(errors, [], 'no console errors');
-        console.log('PASS: coach code D1O9O9M2 yields the Full Body program on first load, and the migration agrees.');
+        console.log('PASS: coach code D1O9O9M2 yields the Anterior/Posterior program on first load, and the migration agrees.');
     } finally {
         await browser.close();
         await server.stop();

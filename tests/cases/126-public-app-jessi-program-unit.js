@@ -1,50 +1,51 @@
 // What this test covers
 // ----------------------
-// Jessi's Sep 2026 switch from Anterior/Posterior to one Full Body day, and —
-// above all — that nobody else's program can be touched by his code. No
-// browser: this loads public-gym-app's clients.js and migrations.jessi.js into
-// a vm context and drives them directly, so it can afford a wide matrix of
-// client states in well under a second. Test 125 is the same switch through
-// the real UI; test 127 installs every other client through the real wizard.
+// Jessi's Nov 2026 switch from one Full Body day to Josh's Anterior/Posterior
+// program (revision 20), and — above all — that nobody else's program can be
+// touched by his code. No browser: this loads public-gym-app's clients.js and
+// migrations.jessi.js into a vm context and drives them directly, so it can
+// afford a wide matrix of client states in well under a second. Test 125 is the
+// same switch through the real UI; test 127 installs every other client
+// through the real wizard.
 //
 // Locks in:
 //   1. Every OTHER client is untouched, in every state. Lexi, Grace
 //      (graciepoo), Noah, Shawn and Ian — each with and without the
 //      `coachPreset` stamp (it only exists since 27 Aug 2026, so older installs
-//      lack it), with the legacy one-shot flags cleared and set — plus
-//      self-serve wizard programs named Full Body, Day 1, Anterior/Posterior,
-//      Torso/Limbs, Push/Pull/Legs, Upper/Lower and five days. Three simulated
-//      loads, in App.jsx's order, must leave config and schedule byte-identical.
-//      Before this change several of these WERE rewritten: the local one-shots
-//      renamed and reordered an unstamped Grace, deleted Lateral Raises from a
-//      self-serve "Full Body" day, collapsed two- and three-day self-serve
-//      programs into one, and turned an unstamped Ian into Jessi's program.
+//      lack it) — plus self-serve wizard programs named Full Body, Day 1,
+//      Anterior/Posterior, Torso/Limbs, Push/Pull/Legs, Upper/Lower and five
+//      days. Three simulated loads, in App.jsx's order, must leave config and
+//      schedule byte-identical.
 //   2. Every other client's coach preset is byte-identical to the snapshot in
 //      fixtures/public-app-other-client-presets.json, captured before the
 //      change, and every coach code still resolves to the same client.
-//   3. Jessi's program is one Full Body day of 19, in the personal app's
-//      order, and his weekday map sends all seven days to it.
-//   4. A revision-15 Anterior/Posterior config (his real ids) becomes that
-//      program: ids, names and PR steps are his and survive; category and
-//      order are rewritten; a movement he added himself is kept,
-//      even when two share a name; a renamed fixed-id movement keeps its slot;
-//      load types are reset to the table once (revision 19), and a later
-//      ordinary revision leaves his own answers alone;
-//      the schedule is rewritten once; a second pass does nothing.
-//   5. The schedule rule: rewritten only when missing or when it names a day
-//      the program no longer has. A valid one-day map he has edited survives.
-//   6. A config stamped with a LATER revision is never rewritten, so an old
+//   3. Jessi's program is two days, Anterior (1) and Posterior (2), holding
+//      Josh's 22 exercises with his ids, names and order, and his increments,
+//      cable flags and hints; every entry is load type pin. His weekday map
+//      fits two days.
+//   4. Revision 20 is a clean slate. A Full Body device (his real ids, his own
+//      edits, a movement he added) and a revision-15 Anterior/Posterior device
+//      both come out with exactly the 22 table entries: sets 1, reps 6-8, no
+//      starting weight, no old entry (not even a same-name one), no extra. His
+//      sessions still open are closed, rows untouched; a second pass does
+//      nothing. Seeding keeps a 0 and a false.
+//   5. A LATER revision goes back to the ownership rule: his names, increments
+//      (a 0 included), rep ranges, load types, cable flags and hints survive;
+//      category and order are re-derived; a movement he added is kept; history
+//      is left alone.
+//   6. The schedule rule: rewritten only when missing or when it no longer fits
+//      two days. A valid two-day map he has edited survives.
+//   7. A config stamped with a LATER revision is never rewritten, so an old
 //      cached build can't drag a device backwards.
-//   7. Drift guard: the preset (fresh install) and the migration (existing
-//      device) produce the same program. The old check in test 33 could not
-//      fail, because the preset stamps the current revision and the migration
-//      returns early on it — so this rewinds the stamp by one and migrates.
-//   8. The retired one-shots survive only as no-op stubs, so an old cached
-//      App.jsx that still calls them keeps loading.
+//   8. Drift guard: the preset (fresh install) and the migration (existing
+//      device) produce the same program, every field. The preset stamps the
+//      current revision and the migration returns early on it, so this rewinds
+//      the stamp by one and migrates.
+//   9. The three retired one-shot stubs are gone from every app file.
 //
-// To verify this test is real: put `migrateJessiToFullBody();` back into a
-// simulated load with its old body, or drop the `typeof splitRevision` gate in
-// migrateJessiSplit — section 1 fails on the unstamped Grace / Ian rows.
+// To verify this test is real: drop the `typeof splitRevision` gate in
+// migrateJessiSplit (section 1 fails on the unstamped Grace / Ian rows), or
+// change one table hint (sections 3 and 8 fail).
 
 const fs = require('fs');
 const path = require('path');
@@ -54,13 +55,45 @@ const { eq, ok } = require('../lib/assert');
 
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'public-app-other-client-presets.json');
 
-const EXPECTED_FULL_BODY = [
-    'Chest Flies', 'Chest Press', 'Incline Chest Press', 'Recline Curls',
-    'Shoulder Flexion Curls', 'Overhead Tricep Extensions', 'Ab Crunches',
-    'Sagittal Plane Pullovers', 'Lateral Raises', 'Frontal Plane Pulldowns',
-    'Tricep Extensions', 'Kelso Shrugs', 'Transverse Plane Rows', 'Shoulder Press',
-    'Back Extensions', 'Leg Press', 'Hip Adduction', 'Calf Raises', 'Leg Extensions',
+// [day, id, name, Jessi's increment, cable stack, hint] — Josh's program as
+// the spec lists it, in order. Spelled out here, not read from the app.
+const TABLE = [
+    [1, 'pecs-transverse-shoulder-adduction', 'Chest Flies', 1.25, true, 'level 9 - R'],
+    [1, 'pecs-shoulder-flexion', 'Low to High Flies', 1.25, true, 'level 1 - 65 degrees - R'],
+    [1, 'pecs-shoulder-adduction', 'High to Low Flies', 1.25, false, 'level 16 - 65 degrees - R'],
+    [1, 'pecs-transverse-shoulder-adduction-with-elbow-extension', 'Chest Press', 4, true, 'level 9'],
+    [1, 'triceps-elbow-extension', 'Tricep Extensions', 1.25, true, 'level 17 - R'],
+    [1, 'delts-shoulder-abduction-stop-at-90-degrees', 'Lateral Raises', 1.25, true, 'level 9 - L'],
+    [1, 'triceps-elbow-extension-with-shoulder-flexion', 'Overhead Tricep Extensions', 1.25, true, 'level 14 - L'],
+    [1, 'delts-shoulder-abduction-above-90-degrees', 'Lu Raises', 1.25, true, 'level 10 - L'],
+    [1, 'triceps-elbow-extension-during-shoulder-flexion', 'JM Press', 1.25, true, 'level 16 - L'],
+    [1, 'quads-knee-extension', 'Leg Extensions', 1.25, true, 'level 13 - L'],
+    [1, 'quads-knee-extension-during-hip-flexion', 'Squats', 5, false, 'Dumbbells'],
+    [2, 'biceps-elbow-flexion-with-shoulder-extension', 'Recline Curls', 2.5, false, '30 degrees - R'],
+    [2, 'biceps-elbow-flexion-with-shoulder-flexion', 'Preacher Curls', 2.5, false, '20 degrees - R'],
+    [2, 'biceps-wrist-supination', 'Supinations', 1.25, true, 'level 10 - 90 degrees - L'],
+    [2, 'forearm-wrist-flexion', 'Wrist Curls', 1.25, true, 'level 8 - 90 degrees - L'],
+    [2, 'lats-sagittal-shoulder-extension', 'Sagittal Pulldowns', 1.25, true, 'level 16 - 45 degrees - R'],
+    [2, 'lats-frontal-shoulder-adduction', 'Frontal Pulldowns', 1.25, true, 'level 18 - 65 degrees - R'],
+    [2, 'abs-spinal-flexion', 'Ab Crunches', 1.25, true, 'level 18 - 65 degrees - 2nd loop'],
+    [2, 'traps-scapular-retraction', 'Kelso Shrugs', 1.25, false, 'level 15 - 90 degrees - L'],
+    [2, 'brachioradialis-elbow-flexion', 'Reverse Wrist Curls', 1.25, true, 'level 6 - R'],
+    [2, 'erectors-spinal-extension', 'Stiff Legged Deadlift', 4, true, 'level 1'],
+    [2, 'calves-ankle-extension', 'Calf Raises', 4, false, 'level 14 - L'],
 ];
+const CATEGORY = { 1: 'Anterior', 2: 'Posterior' };
+
+// Entries compare by content, whatever order their keys were written in.
+const norm = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)));
+
+// What one table row must become on a device, in full.
+const expectedEntry = ([day, id, name, increment, cableStack, hint], order) => ({
+    id, name, category: CATEGORY[day], typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
+    loadType: 'pin', increment, cableStack, hint,
+    order: order,
+});
+const expectedDay = (day) => TABLE.filter(r => r[0] === day).map((r, i) => expectedEntry(r, i));
 
 // ---- loading the app's plain-JS modules --------------------------------
 
@@ -83,10 +116,9 @@ function loadApp({ bump = 0 } = {}) {
     const src = ['clients.js', 'migrations.jessi.js']
         .map(f => fs.readFileSync(path.join(PUBLIC_APP_ROOT, 'js', f), 'utf8')).join('\n;\n')
         .replace(/const JESSI_SPLIT_REVISION = (\d+);/, (_, n) => `const JESSI_SPLIT_REVISION = ${Number(n) + bump};`);
-    const names = ['getPresetTemplate', 'verifyDoomId', 'migrateJessiSplit',
-        'migrateJessiToAnteriorPosterior', 'migrateJessiToFullBody', 'enableRepsDropdownForJessi',
+    const names = ['getPresetTemplate', 'verifyDoomId', 'migrateJessiSplit', 'isJessiConfig',
         'JESSI_SPLIT_REVISION', 'JESSI_SPLIT_SCHEDULE', 'JESSI_PROGRAM', 'buildJessiPreset',
-        'JESSI_LOAD_TYPE_RESET_REVISION'];
+        'JESSI_CLEAN_SLATE_REVISION'];
     const exp = names.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(',');
     vm.runInContext(src + `\n;this.__app = { ${exp} };`, sandbox);
     return { app: sandbox.__app, store };
@@ -110,7 +142,9 @@ function presetToState(preset, identifier, { stamped = true } = {}) {
             sets: ex.sets || 3, minReps: ex.minReps || 8, maxReps: ex.maxReps || 12,
             ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
             ...(ex.loadType ? { loadType: ex.loadType } : {}),
-            ...(ex.increment ? { increment: ex.increment } : {}),
+            ...(ex.increment !== undefined ? { increment: ex.increment } : {}),
+            ...(ex.cableStack !== undefined ? { cableStack: ex.cableStack } : {}),
+            ...(ex.hint !== undefined ? { hint: ex.hint } : {}),
             order: idx,
         }));
         cats.add(dayData.name);
@@ -134,8 +168,7 @@ function selfServe(dayNames) {
         days[i + 1] = [1, 2, 3].map(j => ({ id: `self-${++n}`, name: `${name} Move ${j}`,
             category: name, typeId: 'standard', sets: 3, minReps: 8, maxReps: 12, order: j - 1 }));
     });
-    // A Full Body day that shares names with the patterns the old one-shots
-    // matched on — Lateral Raises was deleted outright, Leg Extensions renamed.
+    // A Full Body day that shares names with Jessi's old program.
     if (dayNames.length === 1 && dayNames[0] === 'Full Body') {
         days[1] = ['Leg Extensions', 'Lateral Raises', 'Preacher Curls', 'Leg Press', 'Squat']
             .map((name, j) => ({ id: `self-fb-${j}`, name, category: 'Full Body', typeId: 'standard',
@@ -152,12 +185,8 @@ function selfServe(dayNames) {
 
 const LEGACY_FLAGS = ['jessiAPMigrationApplied', 'jessiFullBodyMigrationApplied5', 'jessiRepsDropdownEnabled'];
 
-// One app load in local mode: the legacy one-shots (while they exist, even as
-// stubs — an old cached App.jsx would still call them), then migrateJessiSplit.
+// One app load in local mode: migrateJessiSplit, as App.jsx runs it.
 function simulateLoad(app, store) {
-    for (const fn of ['migrateJessiToAnteriorPosterior', 'migrateJessiToFullBody', 'enableRepsDropdownForJessi']) {
-        if (typeof app[fn] === 'function') app[fn]();
-    }
     const config = JSON.parse(store.get('gymExerciseConfig'));
     const schedule = store.has('gymScheduleConfig') ? JSON.parse(store.get('gymScheduleConfig')) : null;
     const split = app.migrateJessiSplit(config, [], schedule);
@@ -167,9 +196,9 @@ function simulateLoad(app, store) {
     }
 }
 
-// ---- Jessi's revision-15 Anterior/Posterior config ---------------------
+// ---- Jessi's saved devices -----------------------------------------------
 
-// Real ids from his Firestore config and his 9/21 session.
+// Real ids from his Firestore config (revisions 15-19).
 const ID = {
     tricepExt: '676b6dcc-4d13-4cd3-8fb4-6987788ceabd',
     inclinePress: '93de12cc-1835-4d83-bf75-b4335a4ff35a',
@@ -189,59 +218,76 @@ const ID = {
     calfRaises: '107ecf47-ae8c-4b68-90da-f2b930118983',
 };
 
-// [id, name, loadType, increment?] in revision-15 order. Chest Flies carries
-// a load type he chose himself (the seed was pin); it must survive.
-const REV15_ANTERIOR = [
-    [ID.tricepExt, 'Tricep Extensions', 'pin'],
-    ['chest-press', 'Chest Press', 'pin'],
-    [ID.inclinePress, 'Incline Chest Press', 'pin'],
+// [id, name, loadType, increment?, startingWeight?] in the Full Body order.
+// Chest Flies carries a load type he chose himself, Chest Press and Leg
+// Extensions a starting weight; none of it may survive the clean slate.
+const FULL_BODY = [
     [ID.chestFlies, 'Chest Flies', 'plate-two-sided'],
+    ['chest-press', 'Chest Press', 'pin', undefined, '100'],
+    [ID.inclinePress, 'Incline Chest Press', 'pin'],
+    [ID.reclineCurls, 'Recline Curls', 'pin'],
+    ['actual-preacher-curls', 'Shoulder Flexion Curls', 'pin', undefined, '50'],
     [ID.overheadTricep, 'Overhead Tricep Extensions', 'pin'],
     [ID.abCrunches, 'Ab Crunches', 'pin'],
-    [ID.lateralRaises, 'Lateral Raises', 'pin'],
-    [ID.shoulderPress, 'Shoulder Press', 'pin'],
-    [ID.legPress, 'Leg Press', 'plate-two-sided', 5],
-    ['actual-leg-extensions', 'Leg Extensions', 'pin'],
-];
-const REV15_POSTERIOR = [
-    [ID.reclineCurls, 'Recline Curls', 'pin'],
-    ['actual-preacher-curls', 'Shoulder Flexion Curls', 'pin'],
     [ID.sagittal, 'Sagittal Plane Pullovers', 'pin'],
+    [ID.lateralRaises, 'Lateral Raises', 'pin'],
+    [ID.frontalPulldowns, 'Frontal Plane Pulldowns', 'pin'],
+    [ID.tricepExt, 'Tricep Extensions', 'pin'],
     [ID.kelsoShrugs, 'Kelso Shrugs', 'plate-one-sided'],
     [ID.transverseRows, 'Transverse Plane Rows', 'plate-one-sided'],
-    [ID.frontalPulldowns, 'Frontal Plane Pulldowns', 'plate-one-sided'],
+    [ID.shoulderPress, 'Shoulder Press', 'pin'],
     [ID.backExtensions, 'Back Extensions', 'pin', 5],
+    [ID.legPress, 'Leg Press', 'plate-two-sided', 5],
     [ID.hipAdduction, 'Hip Adduction', 'pin'],
     [ID.calfRaises, 'Calf Raises', 'pin'],
+    ['actual-leg-extensions', 'Leg Extensions', 'pin', undefined, '50'],
 ];
 
-const REV14_SCHEDULE = {
-    version: 2, totalWorkoutDays: 2, scheduleIsExplicit: true,
-    workoutDays: [['Monday', 1], ['Tuesday', 2], ['Wednesday', 1], ['Thursday', 2],
-        ['Friday', 2], ['Saturday', 1], ['Sunday', 2]].map(([dayOfWeek, workoutDayNumber]) =>
-        ({ dayOfWeek, workoutDayNumber })),
-};
-
-function rev15Config({ extras = [], rename = {} } = {}) {
-    const row = (category) => ([id, name, loadType, increment], order) => ({
-        id, name: rename[id] || name, category, typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
-        loadType, ...(increment ? { increment } : {}), order });
-    const posterior = REV15_POSTERIOR.map(row('Posterior'));
-    extras.forEach(([id, name]) => posterior.push({ id, name, category: 'Posterior', typeId: 'standard',
-        sets: 1, minReps: 6, maxReps: 8, order: posterior.length }));
+function fullBodyConfig({ extras = [], revision = 19 } = {}) {
+    const rows = FULL_BODY.map(([id, name, loadType, increment, startingWeight], order) => ({
+        id, name, category: 'Full Body', typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
+        loadType, ...(increment ? { increment } : {}),
+        ...(startingWeight ? { startingWeight } : {}), order }));
+    extras.forEach(([id, name]) => rows.push({ id, name, category: 'Full Body', typeId: 'standard',
+        sets: 1, minReps: 6, maxReps: 8, order: rows.length }));
     return {
-        version: 2,
-        days: { 1: REV15_ANTERIOR.map(row('Anterior')), 2: posterior },
-        categories: ['Anterior', 'Posterior'],
+        version: 2, days: { 1: rows }, categories: ['Full Body'],
         prTracking: false, advancedPrTracking: false, minimalistPrTracking: true,
-        repsDropdown: { min: 5, max: 8 },
-        orderRevision: 1, gympinMode: true,
-        splitRevision: 15,
+        repsDropdown: { min: 5, max: 8 }, orderRevision: 1, gympinMode: true,
+        splitRevision: revision,
     };
 }
 
-const strip = (e) => ({ id: e.id, name: e.name, category: e.category, order: e.order,
-    loadType: e.loadType, increment: e.increment, startingWeight: e.startingWeight });
+// His revision-15 Anterior/Posterior device, the other source of a crossing.
+function rev15Config() {
+    const row = (category) => ([id, name, loadType, increment], order) => ({
+        id, name, category, typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
+        loadType, ...(increment ? { increment } : {}), order });
+    return {
+        version: 2,
+        days: {
+            1: [[ID.tricepExt, 'Tricep Extensions', 'pin'], ['chest-press', 'Chest Press', 'pin'],
+                [ID.chestFlies, 'Chest Flies', 'pin']].map(row('Anterior')),
+            2: [[ID.reclineCurls, 'Recline Curls', 'pin'], [ID.calfRaises, 'Calf Raises', 'pin']]
+                .map(row('Posterior')),
+        },
+        categories: ['Anterior', 'Posterior'],
+        prTracking: false, advancedPrTracking: false, minimalistPrTracking: true,
+        repsDropdown: { min: 5, max: 8 }, splitRevision: 15,
+    };
+}
+
+const FULL_BODY_SCHEDULE = {
+    version: 2, totalWorkoutDays: 1, scheduleIsExplicit: true,
+    workoutDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
+};
+
+const OLD_ROWS = (date, submitted) => ({
+    date, day: 1, week: 1, submitted,
+    exercises: [{ id: ID.chestFlies, name: 'Chest Flies', weight: '77.5', reps: '6' },
+        { id: 'chest-press', name: 'Chest Press', weight: '95', reps: '8' }],
+});
 
 (() => {
     const { app, store } = loadApp();
@@ -280,6 +326,15 @@ const strip = (e) => ({ id: e.id, name: e.name, category: e.category, order: e.o
         }
     }
     eq(touched, [], 'no other client or self-serve program is changed by any load, stamped or not');
+    // Nor their history: no other client's open session is ever closed.
+    for (const [name, state] of states) {
+        const open = [OLD_ROWS('2026-11-29T16:00:00.000Z', false)];
+        eq(app.migrateJessiSplit(state.config, open, state.schedule), null,
+            `${name}: no migration, so no history patch`);
+    }
+    eq(app.isJessiConfig(presetToState(fixture.presets.ian, 'ian').config), false, 'Ian is not Jessi');
+    eq(app.isJessiConfig(presetToState(fixture.presets.ian, 'ian', { stamped: false }).config), false,
+        'unstamped Ian is not Jessi');
 
     // === 2. Other clients' presets and codes, byte-identical ================
     for (const who of Object.keys(fixture.presets)) {
@@ -291,128 +346,137 @@ const strip = (e) => ({ id: e.id, name: e.name, category: e.category, order: e.o
 
     // === 3. Jessi's program ==================================================
     ok(Array.isArray(app.JESSI_PROGRAM), 'JESSI_PROGRAM is defined');
-    eq(app.JESSI_PROGRAM.map(d => d.name), ['Full Body'], 'one day, named Full Body');
-    eq(app.JESSI_PROGRAM[0].movements.map(m => m.name), EXPECTED_FULL_BODY,
-        'the 19 movements, in the personal app\'s Full Body order');
+    eq(app.JESSI_PROGRAM.map(d => d.name), ['Anterior', 'Posterior'], 'two days, Anterior then Posterior');
+    eq(app.JESSI_PROGRAM.map(d => d.movements.length), [11, 11], 'eleven movements each');
+    eq(app.JESSI_PROGRAM.flatMap(d => d.movements.map(m => [m.id, m.name])),
+        TABLE.map(r => [r[1], r[2]]), "Josh's 22 ids and names, in his order");
+    eq(app.JESSI_PROGRAM.flatMap(d => d.movements.map(m => [m.increment, m.cableStack, m.hint, m.loadType])),
+        TABLE.map(r => [r[3], r[4], r[5], 'pin']), 'his increments, cable flags and hints; all pin');
+    ok(app.JESSI_PROGRAM.every(d => d.movements.every(m => m.startingWeight === undefined)),
+        'no starting weights');
     const REV = app.JESSI_SPLIT_REVISION;
-    ok(REV > 15, `JESSI_SPLIT_REVISION is past 15 (got ${REV})`);
+    eq([REV, app.JESSI_CLEAN_SLATE_REVISION], [20, 20], 'revision 20, and it is the clean slate');
     eq(app.JESSI_SPLIT_SCHEDULE.map(d => d.dayOfWeek),
         ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
         'the weekday map lists all seven days');
-    eq([...new Set(app.JESSI_SPLIT_SCHEDULE.map(d => d.workoutDayNumber))], [1],
-        'every weekday goes to day 1');
+    ok(app.JESSI_SPLIT_SCHEDULE.every(d => d.workoutDayNumber === 1 || d.workoutDayNumber === 2),
+        'and fits two days');
 
-    // === 4. His revision-15 device ===========================================
+    // === 4. The clean slate ====================================================
+    const checkSlate = (label, seed, schedule) => {
+        const out = app.migrateJessiSplit(seed, [], schedule);
+        ok(out, `${label}: migrated`);
+        eq(Object.keys(out.config.days), ['1', '2'], `${label}: two days`);
+        eq(out.config.categories, ['Anterior', 'Posterior'], `${label}: categories`);
+        eq(out.config.splitRevision, REV, `${label}: stamped with the new revision`);
+        eq(norm([out.config.days[1], out.config.days[2]]), norm([expectedDay(1), expectedDay(2)]),
+            `${label}: exactly the 22 table entries in full, with no old entry and no extra`);
+        eq(app.migrateJessiSplit(out.config, [], out.schedule || schedule), null,
+            `${label}: a second pass does nothing`);
+        return out;
+    };
     const extras = [['face-pulls-1', 'Face Pulls'], ['face-pulls-2', 'Face Pulls']];
-    const seed = rev15Config({ extras });
-    const out = app.migrateJessiSplit(seed, [], REV14_SCHEDULE);
-    ok(out, 'a revision-15 config is migrated');
-    const cfg = out.config;
-    eq(Object.keys(cfg.days), ['1'], 'one day');
-    eq(cfg.categories, ['Full Body'], 'categories are Full Body');
-    eq(cfg.splitRevision, REV, 'stamped with the new revision');
-    const day = cfg.days[1];
-    eq(day.map(e => e.name), [...EXPECTED_FULL_BODY, 'Face Pulls', 'Face Pulls'],
-        'the program in order, then both of his own same-named movements');
-    eq(day.map(e => e.order), day.map((_, i) => i), 'order is dense');
-    eq([...new Set(day.map(e => e.category))], ['Full Body'], 'every row is category Full Body');
-    const allSeed = [...seed.days[1], ...seed.days[2]];
-    const byId = new Map(day.map(e => [e.id, e]));
-    eq(day.length, allSeed.length, 'nothing added, nothing dropped');
-    const tableLoadType = new Map(app.JESSI_PROGRAM[0].movements.map(m => [m.name, m.loadType]));
-    for (const s of allSeed) {
-        const e = byId.get(s.id);
-        ok(e, `${s.name} keeps its id ${s.id}`);
-        eq([e.name, e.increment, e.sets, e.minReps, e.maxReps],
-            [s.name, s.increment, s.sets, s.minReps, s.maxReps],
-            `${s.name}: everything he owns rides through`);
-        // Revision 15 is below the reset, so the table's load type wins once.
-        // His own movements are not in the table and keep theirs.
-        eq(e.loadType, tableLoadType.has(s.name) ? tableLoadType.get(s.name) : s.loadType,
-            `${s.name}: load type follows the one-time reset`);
-    }
-    eq(byId.get(ID.chestFlies).loadType, 'pin',
-        'his own Chest Flies answer (plate-two-sided) gives way to the table');
+    const fb = fullBodyConfig({ extras });
+    // Same-name old entries (Chest Press, Leg Extensions, Chest Flies) must not
+    // be claimed, so their old ids, starting weights and load types are gone.
+    const out = checkSlate('Full Body device', fb, FULL_BODY_SCHEDULE);
     for (const k of ['repsDropdown', 'minimalistPrTracking', 'prTracking', 'orderRevision', 'gympinMode']) {
-        eq(cfg[k], seed[k], `top-level ${k} passes through`);
+        eq(out.config[k], fb[k], `top-level ${k} passes through`);
     }
-    eq(out.schedule && out.schedule.totalWorkoutDays, 1, 'the schedule is rewritten to one day');
-    eq(out.schedule.workoutDays, app.JESSI_SPLIT_SCHEDULE, 'with his all-days weekday map');
+    eq(out.schedule.totalWorkoutDays, 2, 'the schedule is rewritten to two days');
+    eq(out.schedule.workoutDays, app.JESSI_SPLIT_SCHEDULE, 'with his weekday map');
     eq(out.schedule.scheduleIsExplicit, true, 'and marked explicit');
-    eq(app.migrateJessiSplit(cfg, [], out.schedule), null, 'a second pass does nothing');
+    checkSlate('revision-15 device', rev15Config(), null);
+    ok(checkSlate('revision-15 device with a weekday map for two days', rev15Config(),
+        { version: 2, totalWorkoutDays: 2, scheduleIsExplicit: true,
+            workoutDays: app.JESSI_SPLIT_SCHEDULE }).schedule === null, 'a map that fits is kept');
 
-    // A fixed-id movement he renamed keeps its slot and his name.
-    const renamed = app.migrateJessiSplit(rev15Config({ rename: { 'chest-press': 'My Chest Press' } }),
-        [], REV14_SCHEDULE);
-    const slot = EXPECTED_FULL_BODY.indexOf('Chest Press');
-    eq(renamed.config.days[1][slot].id, 'chest-press', 'the renamed Chest Press keeps its slot');
-    eq(renamed.config.days[1][slot].name, 'My Chest Press', 'and keeps his name for it');
-    eq(renamed.config.days[1].length, 19, 'and is not duplicated');
+    // History: sessions still open are closed, rows exactly as logged.
+    const open = OLD_ROWS('2026-11-29T16:00:00.000Z', false);
+    const done = OLD_ROWS('2026-11-28T16:00:00.000Z', true);
+    const withOpen = app.migrateJessiSplit(fb, [open, done], FULL_BODY_SCHEDULE);
+    eq(withOpen.history, [{ ...open, submitted: true }, done],
+        'an unsubmitted Full Body session is closed, rows untouched; a submitted one is as it was');
+    eq(app.migrateJessiSplit(fb, [done], FULL_BODY_SCHEDULE).history, null,
+        'nothing open: no history patch');
+    eq(app.migrateJessiSplit(fb, undefined, FULL_BODY_SCHEDULE).history, null, 'no history: no patch');
+    eq(open.submitted, false, 'the input history is not mutated');
 
-    // A missing fixed-id movement is added once, seeded from the program table.
-    const noLegExt = rev15Config();
-    noLegExt.days[1] = noLegExt.days[1].filter(e => e.id !== 'actual-leg-extensions');
-    const added = app.migrateJessiSplit(noLegExt, [], REV14_SCHEDULE).config.days[1];
-    const legExt = added.find(e => e.id === 'actual-leg-extensions');
-    ok(legExt && legExt.name === 'Leg Extensions', 'a missing Leg Extensions is restored under its fixed id');
-    eq(legExt.startingWeight, '50', 'with its starting weight');
+    // Seeding keeps an explicit 0 and false.
+    const edge = loadApp().app;
+    const first = edge.JESSI_PROGRAM[0].movements[0];
+    first.increment = 0; first.cableStack = false;
+    const seeded = edge.migrateJessiSplit(fullBodyConfig(), [], FULL_BODY_SCHEDULE).config.days[1][0];
+    eq([seeded.increment, seeded.cableStack], [0, false], 'a table 0 and false are seeded, not dropped');
 
-    // The reset happens once. Write his own answer onto a config this build
-    // produced, then migrate it with the next build: an ordinary later bump
-    // must leave it alone, or every reorder would undo his Settings.
-    const RESET = app.JESSI_LOAD_TYPE_RESET_REVISION;
-    ok(RESET > 15 && RESET <= REV, `the load-type reset revision is in range (got ${RESET})`);
+    // === 5. A later revision: his edits stay ==================================
     const next = loadApp({ bump: 1 }).app;
     eq(next.JESSI_SPLIT_REVISION, REV + 1, 'the next build loads with the revision raised');
-    const hisChoice = JSON.parse(JSON.stringify(cfg));
-    hisChoice.days[1].find(e => e.id === ID.chestFlies).loadType = 'plate-two-sided';
-    const later = next.migrateJessiSplit(hisChoice, [], out.schedule);
+    const hers = JSON.parse(JSON.stringify(out.config));
+    const find = (c, id) => [...c.days[1], ...c.days[2]].find(e => e.id === id);
+    Object.assign(find(hers, TABLE[0][1]), { name: 'My Flies', increment: 0, minReps: 8, maxReps: 12,
+        loadType: 'plate-two-sided', cableStack: false, hint: 'my seat' });
+    Object.assign(find(hers, TABLE[12][1]), { increment: 4, cableStack: true });
+    hers.days[2].push({ id: 'his-own', name: 'Face Pulls', category: 'Posterior', typeId: 'standard',
+        sets: 1, minReps: 6, maxReps: 8, order: 99 });
+    // Shuffle one entry onto the wrong day and order: code puts it back.
+    const squats = hers.days[1].pop();
+    hers.days[2].unshift({ ...squats, category: 'Posterior', order: 0 });
+    const twoDay = { version: 2, totalWorkoutDays: 2, scheduleIsExplicit: true,
+        workoutDays: app.JESSI_SPLIT_SCHEDULE };
+    const later = next.migrateJessiSplit(hers, [open], twoDay);
     ok(later, 'the next build does migrate the config');
-    eq(later.config.days[1].find(e => e.id === ID.chestFlies).loadType, 'plate-two-sided',
-        'a load type he set after the reset survives the next revision');
-    eq(later.config.days[1].map(e => e.loadType), hisChoice.days[1].map(e => e.loadType),
-        'and no other load type moves');
+    eq(later.history, null, 'and leaves history alone, an open session included');
+    eq(later.schedule, null, 'and his weekday map');
+    const kept = find(later.config, TABLE[0][1]);
+    eq([kept.name, kept.increment, kept.minReps, kept.maxReps, kept.loadType, kept.cableStack, kept.hint],
+        ['My Flies', 0, 8, 12, 'plate-two-sided', false, 'my seat'],
+        'his name, 0 increment, reps, load type, cable flag and hint survive');
+    eq(find(later.config, TABLE[12][1]).increment, 4, 'and so does another edit');
+    eq(later.config.days[1].map(e => e.id), TABLE.filter(r => r[0] === 1).map(r => r[1]),
+        'code puts a moved entry back on its day, in order');
+    eq(later.config.days[1].map(e => e.order), later.config.days[1].map((_, i) => i), 'order is dense');
+    eq(later.config.days[2].map(e => e.name).slice(-1), ['Face Pulls'], 'a movement he added stays, at the end');
+    eq(later.config.days[2].length, 12, 'with nothing else added');
 
-    // === 5. The schedule rule ===============================================
-    const oneDayEdited = { version: 2, totalWorkoutDays: 1, scheduleIsExplicit: true,
+    // === 6. The schedule rule ===============================================
+    const twoDayEdited = { version: 2, totalWorkoutDays: 2, scheduleIsExplicit: true,
         workoutDays: app.JESSI_SPLIT_SCHEDULE.filter(d => d.dayOfWeek !== 'Friday') };
-    eq(app.migrateJessiSplit({ ...seed, splitRevision: 15 }, [], oneDayEdited).schedule, null,
-        'a valid one-day map he edited (Friday off) is left alone');
-    ok(app.migrateJessiSplit(seed, [], null).schedule, 'a missing schedule is written');
-    const outOfRange = { ...oneDayEdited, totalWorkoutDays: 1,
-        workoutDays: [{ dayOfWeek: 'Monday', workoutDayNumber: 2 }] };
-    ok(app.migrateJessiSplit(seed, [], outOfRange).schedule, 'a map naming a day that no longer exists is rewritten');
+    eq(app.migrateJessiSplit(fb, [], twoDayEdited).schedule, null,
+        'a valid two-day map he edited (Friday off) is left alone');
+    ok(app.migrateJessiSplit(fb, [], null).schedule, 'a missing schedule is written');
+    ok(app.migrateJessiSplit(fb, [], FULL_BODY_SCHEDULE).schedule, 'a one-day map is rewritten');
+    const outOfRange = { ...twoDayEdited, workoutDays: [{ dayOfWeek: 'Monday', workoutDayNumber: 3 }] };
+    ok(app.migrateJessiSplit(fb, [], outOfRange).schedule, 'a map naming a day that does not exist is rewritten');
 
-    // === 6. Never backwards ==================================================
-    eq(app.migrateJessiSplit({ ...cfg, splitRevision: REV + 1 }, [], out.schedule), null,
+    // === 7. Never backwards ==================================================
+    eq(app.migrateJessiSplit({ ...out.config, splitRevision: REV + 1 }, [], out.schedule), null,
         'a config from a later revision is never rewritten');
-    eq(app.migrateJessiSplit({ ...seed, splitRevision: undefined }, [], REV14_SCHEDULE), null,
+    eq(app.migrateJessiSplit({ ...fb, splitRevision: undefined }, [], FULL_BODY_SCHEDULE), null,
         'a config with no splitRevision is never Jessi\'s');
-    eq(app.migrateJessiSplit({ ...seed, coachPreset: 'ian' }, [], REV14_SCHEDULE), null,
+    eq(app.migrateJessiSplit({ ...fb, coachPreset: 'ian' }, [], FULL_BODY_SCHEDULE), null,
         'a config stamped for another client is never Jessi\'s, whatever its revision');
 
-    // === 7. Preset and migration agree =======================================
+    // === 8. Preset and migration agree =======================================
     const preset = app.getPresetTemplate('jessi');
     eq(preset.splitRevision, REV, 'the preset stamps the current revision');
     const fresh = presetToState(preset, 'jessi');
-    eq(Object.keys(fresh.config.days), ['1'], 'a coach-code install is one day');
-    eq(fresh.config.days[1].map(e => e.name), EXPECTED_FULL_BODY, 'in the Full Body order');
-    eq(fresh.schedule.workoutDays, app.JESSI_SPLIT_SCHEDULE, 'with the all-days weekday map');
+    eq(Object.keys(fresh.config.days), ['1', '2'], 'a coach-code install is two days');
+    eq(norm([fresh.config.days[1], fresh.config.days[2]]), norm([expectedDay(1), expectedDay(2)]),
+        'and holds exactly the 22 table entries, every field');
+    eq(fresh.schedule.workoutDays, app.JESSI_SPLIT_SCHEDULE, 'with his weekday map');
+    eq(fresh.schedule.totalWorkoutDays, 2, 'for two days');
     const rewound = app.migrateJessiSplit({ ...fresh.config, splitRevision: REV - 1 }, [], fresh.schedule);
-    eq(rewound.config.days[1].map(strip), fresh.config.days[1].map(strip),
+    eq(norm(rewound.config.days), norm(fresh.config.days),
         'migrating a fresh install produces exactly the fresh install (preset and migration cannot drift)');
     eq(rewound.schedule, null, 'and leaves its schedule alone');
 
-    // === 8. Stubs =============================================================
-    for (const fn of ['migrateJessiToAnteriorPosterior', 'migrateJessiToFullBody', 'enableRepsDropdownForJessi']) {
-        eq(typeof app[fn], 'function', `${fn} still exists for a cached old App.jsx`);
-    }
-    store.clear();
-    const graceState = presetToState(fixture.presets.graciepoo, 'graciepoo', { stamped: false });
-    store.set('gymExerciseConfig', JSON.stringify(graceState.config));
-    const snap = JSON.stringify([...store]);
-    app.migrateJessiToAnteriorPosterior(); app.migrateJessiToFullBody(); app.enableRepsDropdownForJessi();
-    eq(JSON.stringify([...store]), snap, 'the stubs read and write nothing');
+    // === 9. The stubs are gone ===============================================
+    const files = fs.readdirSync(path.join(PUBLIC_APP_ROOT, 'js'), { recursive: true })
+        .filter(f => /\.(js|jsx)$/.test(f));
+    const callers = files.filter(f => /migrateJessiToAnteriorPosterior|migrateJessiToFullBody|enableRepsDropdownForJessi/
+        .test(fs.readFileSync(path.join(PUBLIC_APP_ROOT, 'js', f), 'utf8')));
+    eq(callers, [], 'no app file defines or calls a retired Jessi one-shot');
 
-    console.log('PASS: Jessi\'s Full Body program lands, and no other client can be touched.');
+    console.log('PASS: Jessi\'s Anterior/Posterior program lands from a clean slate, and no other client can be touched.');
 })();
