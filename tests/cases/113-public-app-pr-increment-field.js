@@ -170,7 +170,7 @@ async function reload(page) {
         let row = await readRow(page, PIN);
         eq(row.value, '2.5', 'an exercise with nothing saved opens on 2.5');
         eq(row.below, true, 'the increment dropdown sits below the load-type dropdown');
-        eq(row.options, ['1.25', '2.5', '5', '10'], 'it offers exactly the four plate steps');
+        eq(row.options, ['0', '1.25', '2.5', '4', '5', '10'], 'it offers 0 and the real plate steps');
         eq(row.hint, null, 'no two-sided hint on a pin stack');
 
         // --- Cancel discards --------------------------------------------
