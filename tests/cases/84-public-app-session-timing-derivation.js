@@ -18,8 +18,10 @@
 //                   the last time the app came to the foreground
 //
 // and the ceiling that overrides all three: a movement claiming more than 30
-// minutes reports NA rather than a number nobody should trust, and its start is
-// dropped so it cannot wreck the session total either.
+// minutes counts as a 5:00 placeholder (flagged `placeholder`, asterisked in the
+// UI) rather than a number nobody should trust. The session total adds, for each
+// later movement, the span back to the previous log; a span over 30 minutes is a
+// break and adds only that movement's own time.
 //
 // Rows sort by loggedAt, NOT by program order — skipping a busy machine and
 // coming back is normal, and roster order would attribute a wild span to
@@ -164,7 +166,11 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
                         { id: 'b', name: 'B', loggedAt: iso(baseMs + mins(10)) },
                     ],
                 }, null);
-                return { first: t.rows[0].seconds, total: t.totalSeconds };
+                return {
+                    first: t.rows[0].seconds,
+                    placeholder: t.rows[0].placeholder,
+                    total: t.totalSeconds,
+                };
             };
             return {
                 justUnder: at(mins(30) - 1000),
@@ -177,11 +183,33 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
         eq(ceiling.justUnder.first, 1799, 'a movement just under 30 minutes still reports');
         eq(ceiling.exactly.first, 1800,
             'exactly 30 minutes is allowed — the rule is strictly greater than');
-        eq(ceiling.justOver.first, null, 'one second over 30 minutes reports NA');
-        eq(ceiling.wildlyOver.first, null, 'and so does a wildly over-long one');
-        eq(ceiling.wildlyOver.total, 600,
-            'a rejected FIRST movement does not drag the session total with it — the ' +
-            'total is the 10 minutes from A to B, not 60');
+        eq(ceiling.justOver.first, 300,
+            'one second over 30 minutes counts as the 5:00 placeholder');
+        eq(ceiling.justOver.placeholder, true, 'and is flagged as a placeholder');
+        eq(ceiling.exactly.placeholder, false, 'a real figure is not flagged');
+        eq(ceiling.wildlyOver.first, 300, 'and so does a wildly over-long one');
+        eq(ceiling.wildlyOver.total, 900,
+            'a placeholder FIRST movement counts in the total: 5:00 plus the ' +
+            '10 minutes from A to B');
+
+        // === 4b. A gap over 30 minutes is a break ======================
+        const brk = await page.evaluate((baseMs) => {
+            const mins = (n) => n * 60 * 1000;
+            const iso = (ms) => new Date(ms).toISOString();
+            const at = (gap) => getSessionTiming({
+                exercises: [
+                    { id: 'a', name: 'A',
+                      startedAt: iso(baseMs - mins(2)), loggedAt: iso(baseMs) },
+                    { id: 'b', name: 'B',
+                      startedAt: iso(baseMs + gap - mins(3)), loggedAt: iso(baseMs + gap) },
+                ],
+            }, null).totalSeconds;
+            return { exactly: at(mins(30)), over: at(mins(120)) };
+        }, base.getTime());
+
+        eq(brk.exactly, 120 + 1800, 'a gap of exactly 30 minutes still counts in full');
+        eq(brk.over, 120 + 180,
+            'a two-hour gap adds nothing: only the later movement own 3 minutes');
 
         // === 5. A row is never dropped, only its number ================
         const kept = await page.evaluate((baseMs) => {
@@ -199,8 +227,8 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
         }, base.getTime());
 
         eq(kept.length, 2,
-            'the over-long movement still appears — it was performed, it just cannot be timed');
-        eq(kept[0].seconds, null, 'it reports NA');
+            'the over-long movement still appears — it was performed');
+        eq(kept[0].seconds, 300, 'it reads the 5:00 placeholder');
         eq(kept[1].seconds, 120, 'and the movement after it is unaffected');
         ok(kept[0].name === 'A', 'rows carry the name for rendering');
 
