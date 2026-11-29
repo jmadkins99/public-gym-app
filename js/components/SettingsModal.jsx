@@ -12,10 +12,12 @@
             const [tempIncrement, setTempIncrement] = useState('');
             // On the workout or not. Absent on a saved exercise means on.
             const [tempEnabled, setTempEnabled] = useState(true);
+            const [tempHint, setTempHint] = useState('');
 
             const handleStartEdit = (exercise) => {
                 setEditingExercise(exercise.id);
                 setTempEnabled(exercise.enabled !== false);
+                setTempHint(exercise.hint || '');
                 setTempName(exercise.name);
                 setTempSets(exercise.sets || '');
                 setTempMinReps(exercise.minReps || '');
@@ -45,7 +47,10 @@
                         ...(incrementChanged ? { increment } : {}),
                         // Written only when it changed, so an exercise nobody
                         // switches never grows the key.
-                        ...(tempEnabled !== (exercise.enabled !== false) ? { enabled: tempEnabled } : {})
+                        ...(tempEnabled !== (exercise.enabled !== false) ? { enabled: tempEnabled } : {}),
+                        // Blank or whitespace means no hint: undefined drops
+                        // the field when the config is serialized.
+                        ...(tempHint.trim() !== (exercise.hint || '') ? { hint: tempHint.trim() || undefined } : {})
                     });
                 }
                 setEditingExercise(null);
@@ -55,6 +60,7 @@
                 setTempMaxReps('');
                 setTempLoadType('pin');
                 setTempIncrement('');
+                setTempHint('');
             };
 
             const handleCancelEdit = () => {
@@ -64,6 +70,7 @@
                 setTempMinReps('');
                 setTempMaxReps('');
                 setTempIncrement('');
+                setTempHint('');
             };
 
             if (settingsView.startsWith('exercises-')) {
@@ -71,12 +78,18 @@
                 const exercises = exercisesByDay[day] || [];
 
                 return (
-                    <div className="modal-overlay" onClick={onClose}>
+                    // While one exercise is being edited it is the only row, pinned
+                    // to the top, with no heading. In the long list iOS scrolled
+                    // the modal to a focused field and then panned the screen too,
+                    // so the field landed above the top edge. Alone and pinned
+                    // high, the fields sit above the keyboard with nothing to
+                    // scroll.
+                    <div className="modal-overlay" onClick={onClose} style={editingExercise ? { alignItems: 'flex-start' } : null}>
                         <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px', maxHeight: '80vh', overflowY: 'auto' }}>
-                            <div className="modal-title">Day {day} Exercises</div>
+                            {!editingExercise && <div className="modal-title">Day {day} Exercises</div>}
 
                             <div style={{ marginBottom: '20px' }}>
-                                {exercises.map((exercise, idx) => (
+                                {exercises.map((exercise, idx) => (!editingExercise || exercise.id === editingExercise) && (
                                     <div key={exercise.id} className="exercise-row" data-exercise-id={exercise.id} style={{
                                         background: '#1a1a2a',
                                         borderRadius: '8px',
@@ -105,6 +118,30 @@
                                                         boxSizing: 'border-box'
                                                     }}
                                                     autoFocus
+                                                />
+                                                {/* The card hint: one line, capped, shown under
+                                                    the name on the open card. Blank saves as no
+                                                    field. */}
+                                                <label style={{ display: 'block', fontSize: '11px', color: 'var(--accent-muted)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                                    Hint
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    data-field="hint"
+                                                    value={tempHint}
+                                                    maxLength={60}
+                                                    placeholder="Optional, e.g. cable pin 7"
+                                                    onChange={(e) => setTempHint(e.target.value)}
+                                                    style={{
+                                                        width: '100%',
+                                                        padding: '8px',
+                                                        background: '#0d0d1a',
+                                                        border: '1px solid #2a2a3a',
+                                                        borderRadius: '4px',
+                                                        color: '#b8b8d0',
+                                                        marginBottom: '12px',
+                                                        boxSizing: 'border-box'
+                                                    }}
                                                 />
                                                 {!exercise.isCardio && !exercise.type?.includes('bike') && !exercise.type?.includes('stairmaster') && exercise.type !== 'cardio' && exercise.typeId !== 'cardio' && (
                                                     <>
@@ -301,8 +338,11 @@
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <div style={{ flex: 1, fontWeight: '600' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                {/* A long name shrinks and wraps; the arrows and
+                                                    Edit wrap under it rather than being pushed
+                                                    off the row. */}
+                                                <div style={{ flex: '1 1 120px', minWidth: 0, fontWeight: '600', overflowWrap: 'anywhere' }}>
                                                     {exercise.name}
                                                 </div>
                                                 <button
