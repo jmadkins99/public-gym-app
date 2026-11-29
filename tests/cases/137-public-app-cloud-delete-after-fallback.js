@@ -10,9 +10,10 @@
 // failed, so the next history save treated each cloud workout missing from
 // the old copy as deleted and removed it from the cloud.
 //
-// `createFirestoreRepo` is driven through a fake `firebase` that records every
-// cloud write and delete. Two page loads of the repo, each on a fresh fake
-// cloud holding sessions A, B and C, check three things:
+// `createFirestoreRepo` is driven through the shared fake `firebase`
+// (lib/fakeFirestore.js), which records every cloud write and delete. Two
+// page loads of the repo, each on a fresh fake cloud holding sessions A, B
+// and C, check three things:
 //   1. The device copy fails during load and the device only had A. The next
 //      save (A plus a new session D) sends no cloud delete.
 //   2. Later in that same fallback load, a session the app was shown (A) or
@@ -29,34 +30,16 @@ const { launch, attachConsole, waitFor } = require('../lib/browser');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { workoutEntry } = require('../lib/state');
+const { installFakeFirestore } = require('../lib/fakeFirestore');
 
 // Runs in the page. Builds a fake cloud holding `cloud`, a device copy holding
 // `device`, loads a Firestore repo (making the device copy fail when
 // `failDeviceCopy`), then applies each history in `saves` in turn. Returns the
 // entryIds the load showed and the cloud writes and deletes of each save.
 const REPO_PROBE = async ({ cloud, device, failDeviceCopy, saves }) => {
-    const stored = new Map();
-    let ops = [];
-    const makeDoc = (p) => ({
-        set: (data) => { ops.push('set ' + p.split('/').pop()); stored.set(p, data); return Promise.resolve(); },
-        delete: () => { ops.push('delete ' + p.split('/').pop()); stored.delete(p); return Promise.resolve(); },
-        get: () => Promise.resolve({ exists: stored.has(p), data: () => stored.get(p) }),
-        collection: (name) => makeCol(p + '/' + name),
-    });
-    const makeCol = (p) => {
-        const col = {
-            doc: (id) => makeDoc(p + '/' + id),
-            get: () => Promise.resolve({
-                docs: Array.from(stored.keys())
-                    .filter(k => k.indexOf(p + '/') === 0 && k.slice(p.length + 1).indexOf('/') === -1)
-                    .map(k => ({ id: k.slice(p.length + 1), data: () => stored.get(k) })),
-            }),
-        };
-        col.orderBy = () => col;
-        return col;
-    };
-    window.firebase = { firestore: () => ({ collection: (name) => makeCol(name) }) };
-    cloud.forEach((w) => stored.set('publicUsers/u/workouts/' + w.entryId, w));
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    cloud.forEach((w) => fake.stored.set('publicUsers/u/workouts/' + w.entryId, w));
     storage.setItem('gymWorkoutHistory', JSON.stringify(device));
 
     const realSetItem = Storage.prototype.setItem;
@@ -77,9 +60,12 @@ const REPO_PROBE = async ({ cloud, device, failDeviceCopy, saves }) => {
     }
 
     const perSave = saves.map((history) => {
-        ops = [];
+        const before = fake.calls.length;
         repo.saveHistory(history.map(w => ({ ...w })));
-        return ops.slice().sort();
+        return fake.calls.slice(before)
+            .filter(c => c.op === 'set' || c.op === 'delete')
+            .map(c => c.op + ' ' + c.path.split('/').pop())
+            .sort();
     });
     return { shown: (loaded.workoutHistory || []).map(w => w.entryId), perSave };
 };
@@ -100,6 +86,7 @@ const D = session('w-d', '2026-11-26T16:00:00.000Z');
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await installFakeFirestore(page);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await waitFor(page, 'the storage repo to be ready',
             () => typeof createFirestoreRepo === 'function' && !!window.repo);

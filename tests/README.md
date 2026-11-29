@@ -141,7 +141,9 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
    mutation that proves the test real.
 3. Build the minimum state with `lib/state.js` (`seedPublicApp`,
    `workoutEntry`, the `jessi*` configs). If you need a new helper, add it
-   there.
+   there. A case that drives the Firestore repo uses the shared fake in
+   `lib/fakeFirestore.js` (its header documents the API, including holding
+   a read or write open), never a fake of its own.
 4. Assert with `lib/assert.js` (`eq`, `ok`, `contains`), each with a message
    that reads like a sentence.
 5. Run it: `node cases/NNN-….js`, then **mutation-test it**: break the code it
@@ -161,6 +163,7 @@ tests/
 │   ├── cdn.js         (serves the CDN libraries from node_modules)
 │   ├── coverage.js    (records what each case reads, for --affected)
 │   ├── deck.js        (swipe-deck navigation helpers)
+│   ├── fakeFirestore.js (in-memory fake `firebase` for the Firestore repo, with held calls)
 │   ├── paths.js       (where the app is: this repo's root)
 │   ├── select.js      (picks the --affected cases)
 │   ├── server.js      (tiny static HTTP server)
