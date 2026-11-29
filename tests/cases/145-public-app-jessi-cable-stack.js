@@ -214,7 +214,7 @@ const sessions = (offsets, weights) => offsets.map(o => workoutEntry({
         eq(r.control.tag, 'Strength Gains Detected - Weight Increase Recommended',
             'prTracking: the control still gets its recommendation');
 
-        // --- Survives the revision rebuild ------------------------------------
+        // --- The revision rebuild seeds the table's flags ---------------------
         await seed(page, config({ ...jessi, splitRevision: REV - 1 }, { [TARGET]: { cableStack: true } }), flat);
         await waitFor(page, 'the rebuild to stamp the current revision',
             (ns, v) => JSON.parse(localStorage.getItem(ns + 'gymExerciseConfig')).splitRevision === v, NS, REV);
@@ -222,7 +222,11 @@ const sessions = (offsets, weights) => offsets.map(o => workoutEntry({
             const cfg = JSON.parse(localStorage.getItem(ns + 'gymExerciseConfig'));
             return Object.values(cfg.days).flat().filter(e => e.cableStack === true).map(e => e.name);
         }, NS);
-        eq(after, ['Chest Flies'], 'cableStack survives migrateJessiSplit');
+        // Revision 20 is a clean slate, so the flags are the table's. (A later
+        // revision keeping his own flag is pinned in test 126.)
+        eq(after.length, 16, 'the migration seeds the cable flag on the 16 table exercises that have it');
+        eq(after.includes('Chest Flies') && !after.includes('Calf Raises'), true,
+            'Chest Flies on, Calf Raises off');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: the cable stack switch rounds PR bumps onto the stack, caps at 84.5, and is Jessi-only');

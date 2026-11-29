@@ -272,19 +272,19 @@
             { dayOfWeek: 'Sunday',    workoutDayNumber: 2 },
         ];
 
-        // Jessi's weekday map. Since revision 16 (Sep 2026) his program is one
-        // Full Body day, trained six days a week with no rest day modelled, so
-        // every weekday is day 1 — the same as the personal app, which has no
-        // weekday map at all. All seven days are listed: an omitted weekday is a
-        // rest day, and getTodayDay() would return null on it. Fresh installs
-        // get this from buildJessiPreset; existing devices from migrateJessiSplit,
-        // which writes it once because the old map names a day 2 that is gone.
+        // Jessi's weekday map. His program is two days again (Anterior 1,
+        // Posterior 2) but his Day comes from the alternation, not from this
+        // map, so it only has to fit two days: every weekday is listed (an
+        // omitted weekday is a rest day, and getTodayDay() would return null on
+        // it) and none points past day 2. Fresh installs get this from
+        // buildJessiPreset; existing devices from migrateJessiSplit, which
+        // writes it when the saved one no longer fits the program.
         const JESSI_SPLIT_SCHEDULE = [
             { dayOfWeek: 'Monday',    workoutDayNumber: 1 },
-            { dayOfWeek: 'Tuesday',   workoutDayNumber: 1 },
+            { dayOfWeek: 'Tuesday',   workoutDayNumber: 2 },
             { dayOfWeek: 'Wednesday', workoutDayNumber: 1 },
-            { dayOfWeek: 'Thursday',  workoutDayNumber: 1 },
+            { dayOfWeek: 'Thursday',  workoutDayNumber: 2 },
             { dayOfWeek: 'Friday',    workoutDayNumber: 1 },
-            { dayOfWeek: 'Saturday',  workoutDayNumber: 1 },
+            { dayOfWeek: 'Saturday',  workoutDayNumber: 2 },
             { dayOfWeek: 'Sunday',    workoutDayNumber: 1 },
         ];
