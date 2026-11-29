@@ -24,7 +24,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { ACTIVE, goToCardById, revealCard, selectDeckDay, logCard, bottomNav } = require('../lib/deck');
+const { ACTIVE, goToCardById, revealCard, selectDeckDay, logCard, bottomNav, HISTORY_ACTIVE, historyPress } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
 
 const NS = 'gym-local:';
@@ -107,11 +107,23 @@ async function typeReps(page, text) {
     if (text) await box.type(text);
 }
 
+// History is a deck with one card per date, newest first, and a date with no
+// session still has a card. Each session here sits on its own date, so `index`
+// counts the cards that hold a session, back from the newest.
 async function openEdit(page, index) {
-    await page.evaluate((i) => {
-        const item = document.querySelectorAll('.history-item')[i];
-        Array.from(item.querySelectorAll('button')).find(b => b.textContent.includes('✏️')).click();
-    }, index);
+    const hasSession = () => page.evaluate((sel) =>
+        !!document.querySelector(sel + ' .history-item'), HISTORY_ACTIVE);
+    while (await historyPress(page, 'Next day')) { /* to the newest card */ }
+    for (let seen = 0, guard = 0; guard < 60; guard++) {
+        if (await hasSession()) {
+            if (seen === index) break;
+            seen++;
+        }
+        await historyPress(page, 'Previous day');
+    }
+    await page.evaluate((sel) => {
+        document.querySelector(sel + ' .history-item button[aria-label="Edit workout"]').click();
+    }, HISTORY_ACTIVE);
     await page.waitForSelector('.modal', { timeout: 8000 });
 }
 

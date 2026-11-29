@@ -19,7 +19,7 @@
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
-const { stepTo, selectDeckDay, readDeckNames, deckPosition, bottomNav, logCardById } = require('../lib/deck');
+const { stepTo, selectDeckDay, readDeckNames, deckPosition, bottomNav, logCardById, HISTORY_ACTIVE, historyPress, readHistorySessions } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
@@ -113,15 +113,28 @@ const savedEnabled = (page) => page.evaluate((ns) => {
     return Object.fromEntries(cfg.days[1].map(e => [e.id, e.enabled]));
 }, NS);
 
-const historyRows = (page) => page.evaluate(() =>
-    Array.from(document.querySelectorAll('.history-item')).map(item =>
-        Array.from(item.querySelectorAll('.history-exercise-name')).map(n => n.textContent.trim())));
+// History is a deck with one card per date. Walk it newest first and read
+// every session's exercise names.
+const historyRows = (page) => readHistorySessions(page, item =>
+    Array.from(item.querySelectorAll('.history-exercise-name')).map(n => n.textContent.trim()));
 
-async function editNames(page, index) {
-    await page.evaluate((i) => {
-        const item = document.querySelectorAll('.history-item')[i];
-        Array.from(item.querySelectorAll('button')).find(b => b.textContent.includes('✏️')).click();
-    }, index);
+// Open Edit on the session whose names are `wanted`, read the rows the modal
+// offers, and close it.
+async function editNames(page, wanted) {
+    while (await historyPress(page, 'Next day')) { /* to the newest card */ }
+    let found = false;
+    do {
+        found = await page.evaluate((sel, wanted) => {
+            const item = Array.from(document.querySelectorAll(sel + ' .history-item')).find(i => {
+                const n = Array.from(i.querySelectorAll('.history-exercise-name')).map(x => x.textContent.trim());
+                return n.length === wanted.length && wanted.every((w, k) => n[k] === w);
+            });
+            if (!item) return false;
+            item.querySelector('button[aria-label="Edit workout"]').click();
+            return true;
+        }, HISTORY_ACTIVE, wanted);
+    } while (!found && await historyPress(page, 'Previous day'));
+    if (!found) throw new Error('editNames: no session with ' + JSON.stringify(wanted));
     await page.waitForSelector('.modal', { timeout: 8000 });
     const names = await page.evaluate(() =>
         Array.from(document.querySelectorAll('.modal > div[style*="border"]'))
@@ -162,7 +175,7 @@ async function reload(page) {
             'the seeded config carries no enabled field');
         await bottomNav(page, 'History');
         await page.waitForSelector('.history-item', { timeout: 8000 });
-        eq((await historyRows(page))[0], ['Chest Press', 'Incline Press', 'Chest Flies'],
+        eq((await historyRows(page)).map(r => r.join('|')).includes('Chest Press|Incline Press|Chest Flies'), true,
             'control: History lists a2 while it is on');
         await bottomNav(page, 'Workout');
 
@@ -198,9 +211,9 @@ async function reload(page) {
         const logged = sessionOf(['Chest Press', 'Incline Press', 'Chest Flies']);
         eq([unlogged >= 0, logged >= 0], [true, true],
             'History hides a2 where it was not logged and shows it where it was');
-        eq(await editNames(page, unlogged), ['Chest Press', 'Chest Flies'],
+        eq(await editNames(page, ['Chest Press', 'Chest Flies']), ['Chest Press', 'Chest Flies'],
             'Edit hides a2 where it was not logged');
-        eq(await editNames(page, logged), ['Chest Press', 'Incline Press', 'Chest Flies'],
+        eq(await editNames(page, ['Chest Press', 'Incline Press', 'Chest Flies']), ['Chest Press', 'Incline Press', 'Chest Flies'],
             'Edit shows a2 where it was logged');
 
         // Survives a reload; switching back on restores the old place.
