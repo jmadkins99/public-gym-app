@@ -105,14 +105,14 @@ const OFFLINE_PROBE = async ({ configs }) => {
     const fake = makeFakeFirestore();
     window.firebase = fake.firebase;
     fake.modes.set = 'hold';
-    const called = () => fake.calls.filter((c) => c.op === 'set').map((c) => c.data.marker);
+    const setMarkers = () => fake.calls.filter((c) => c.op === 'set').map((c) => c.data.marker);
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
     const deadline = Date.now() + 2000;
-    while (called().length < configs.length && Date.now() < deadline) {
+    while (setMarkers().length < configs.length && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 5));
     }
-    return called();
+    return setMarkers();
 };
 
 // Runs in the page. Two guarded saves are queued, the first get() is held,

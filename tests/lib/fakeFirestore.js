@@ -27,12 +27,14 @@
 // local cache at once and a read sees the cloud as it was then. Only the
 // returned promise is controlled, per op, by `fake.modes[op]`:
 //   'resolve'  settles at once (the default)
-//   'reject'   rejects at once with Error('offline')
+//   'reject'   rejects at once with Error('offline'); a rejected write
+//              (set, delete or a batch's commit) changes nothing
 //   'hold'     stays pending; the call is pushed onto `fake.held` as
-//              `{ op, path, release(), fail(err) }`. Release them in any
-//              order to make replies arrive late or out of order, or never
-//              release one to fake an offline write that is never
-//              acknowledged.
+//              `{ op, path, release(), fail(err) }`. Releasing or failing a
+//              call takes it off `fake.held`, so release them in any order
+//              to make replies arrive late or out of order, or never release
+//              one to fake an offline write that is never acknowledged.
+//              Failing a held write puts back what its paths held before it.
 
 function FAKE_FIRESTORE_JS() {
     window.makeFakeFirestore = () => {
@@ -42,32 +44,52 @@ function FAKE_FIRESTORE_JS() {
         const modes = { get: 'resolve', list: 'resolve', set: 'resolve', delete: 'resolve', commit: 'resolve' };
         const copy = (data) => (data === undefined ? undefined : JSON.parse(JSON.stringify(data)));
 
-        // The promise for one call, settled as modes[op] says.
-        const reply = (op, path, value) => {
+        // Applies `writes` and returns a function that undoes them.
+        const apply = (writes) => {
+            const before = writes.map((w) => [w.path, stored.has(w.path), stored.get(w.path)]);
+            writes.forEach((w) => {
+                if (w.op === 'set') stored.set(w.path, copy(w.data));
+                else stored.delete(w.path);
+            });
+            return () => before.reverse().forEach(([path, had, data]) => {
+                if (had) stored.set(path, data); else stored.delete(path);
+            });
+        };
+
+        // The promise for one call, settled as modes[op] says. `writes` (for
+        // set, delete and commit) are applied unless the call is rejected.
+        const reply = (op, path, value, writes = []) => {
             const mode = modes[op];
             if (mode === 'reject') return Promise.reject(new Error('offline'));
-            if (mode === 'hold') {
-                return new Promise((resolve, reject) => held.push({
-                    op, path, release: () => resolve(value), fail: (err) => reject(err || new Error('offline')),
-                }));
+            if (mode !== 'hold' && mode !== 'resolve') {
+                throw new Error('makeFakeFirestore: unknown mode for ' + op + ': ' + mode);
             }
-            if (mode !== 'resolve') throw new Error('makeFakeFirestore: unknown mode for ' + op + ': ' + mode);
-            return Promise.resolve(value);
+            const undo = apply(writes);
+            if (mode === 'resolve') return Promise.resolve(value);
+            return new Promise((resolve, reject) => {
+                const call = { op, path };
+                const settle = () => { const i = held.indexOf(call); if (i !== -1) held.splice(i, 1); };
+                call.release = () => { settle(); resolve(value); };
+                call.fail = (err) => { settle(); undo(); reject(err || new Error('offline')); };
+                held.push(call);
+            });
         };
         const snapshot = (path) => {
             const data = copy(stored.get(path));
             return { exists: stored.has(path), id: path.split('/').pop(), data: () => copy(data) };
         };
-        const write = (op, path, data) => {
-            if (op === 'set') stored.set(path, copy(data));
-            else stored.delete(path);
-        };
 
         const makeDoc = (path) => ({
             path,
             get: () => { calls.push({ op: 'get', path }); return reply('get', path, snapshot(path)); },
-            set: (data) => { calls.push({ op: 'set', path, data }); write('set', path, data); return reply('set', path); },
-            delete: () => { calls.push({ op: 'delete', path }); write('delete', path); return reply('delete', path); },
+            set: (data) => {
+                calls.push({ op: 'set', path, data });
+                return reply('set', path, undefined, [{ op: 'set', path, data }]);
+            },
+            delete: () => {
+                calls.push({ op: 'delete', path });
+                return reply('delete', path, undefined, [{ op: 'delete', path }]);
+            },
             collection: (name) => makeCol(path + '/' + name),
         });
         const makeCol = (path) => {
@@ -91,9 +113,9 @@ function FAKE_FIRESTORE_JS() {
                 set: (ref, data) => { ops.push({ op: 'set', path: ref.path, data: copy(data) }); },
                 delete: (ref) => { ops.push({ op: 'delete', path: ref.path }); },
                 commit: () => {
-                    ops.forEach((o) => { calls.push({ ...o, batch: true }); write(o.op, o.path, o.data); });
+                    ops.forEach((o) => { calls.push({ ...o, batch: true }); });
                     calls.push({ op: 'commit' });
-                    return reply('commit');
+                    return reply('commit', undefined, undefined, ops);
                 },
             };
         };

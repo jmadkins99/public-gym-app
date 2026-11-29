@@ -52,13 +52,16 @@ const DAY_TUE = localDate(TUE_09);
 const DAY_OLD = localDate(daysAgo(NOW, 4));
 
 // Runs one import against a fresh fake cloud (the local history is already
-// seeded) and returns every workout the import wrote, with its doc id.
+// seeded) and returns every workout the import wrote, with its doc id. An
+// import that deletes any cloud doc fails the run.
 // `cloud` rows are stored under their entryId, or a made-up id without one.
 const IMPORT_PROBE = async (cloud) => {
     const fake = makeFakeFirestore();
     window.firebase = fake.firebase;
     cloud.forEach((w, i) => fake.stored.set('publicUsers/u/workouts/' + (w.entryId || 'cloud-' + i), w));
     await migrateLocalToFirestore({ uid: 'u' });
+    const deleted = fake.calls.filter(c => c.op === 'delete').map(c => c.path);
+    if (deleted.length) throw new Error('the import deleted cloud docs: ' + deleted.join(', '));
     return fake.calls
         .filter(c => c.op === 'set' && c.path.indexOf('/workouts/') !== -1)
         .map(c => ({ id: c.path.split('/').pop(), ...c.data }));
