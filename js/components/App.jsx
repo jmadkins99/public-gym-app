@@ -291,9 +291,10 @@
                     const hasConfig = storage.getItem('gymExerciseConfig');
 
                     if (hasHistory || hasConfig) {
-                        // Existing user - auto-migrate
+                        // Existing user - auto-migrate. History is left as
+                        // it is: migrateWorkoutHistory is retired, and
+                        // repairReshapedHistory below runs in both modes.
                         migrateExerciseConfig();
-                        migrateWorkoutHistory();
                         createDefaultSchedule();
 
                         // Mark setup as completed
@@ -319,6 +320,15 @@
                     setShowWizard(true);
                     setHydrated(true);
                     return;
+                }
+
+                // Rows the retired migrateWorkoutHistory reshaped get their
+                // `day` and flat fields back. Saved only when a row changed,
+                // so a client with no such rows sees no write at all.
+                const repairedHistory = repairReshapedHistory(savedHistory);
+                if (repairedHistory !== savedHistory) {
+                    savedHistory = repairedHistory;
+                    repo.saveHistory(savedHistory);
                 }
 
                 // Load workout history
@@ -1145,16 +1155,20 @@
                     try {
                         const imported = JSON.parse(e.target.result);
 
-                        // Handle old format (just workout history array) or new format (object with configs)
+                        // Handle old format (just workout history array) or new format (object with configs).
+                        // A backup from a device the retired migrateWorkoutHistory
+                        // reshaped carries its rows as they were; repair them here.
                         if (Array.isArray(imported)) {
                             // Old format
-                            setWorkoutHistory(imported);
-                            window.repo.saveHistory(imported);
+                            const importedHistory = repairReshapedHistory(imported);
+                            setWorkoutHistory(importedHistory);
+                            window.repo.saveHistory(importedHistory);
                         } else {
                             // New format
                             if (imported.workoutHistory) {
-                                setWorkoutHistory(imported.workoutHistory);
-                                window.repo.saveHistory(imported.workoutHistory);
+                                const importedHistory = repairReshapedHistory(imported.workoutHistory);
+                                setWorkoutHistory(importedHistory);
+                                window.repo.saveHistory(importedHistory);
                             }
                             if (imported.schedule) {
                                 setSchedule(imported.schedule);
