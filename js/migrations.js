@@ -42,52 +42,60 @@
             storage.setItem('gymExerciseConfig', JSON.stringify(newConfig));
         }
 
-        function migrateWorkoutHistory() {
-            const history = storage.getItem('gymWorkoutHistory');
-            if (!history) return;
+        // migrateWorkoutHistory, the oldest history migration, was retired in
+        // Nov 2026 (ticket #8). It moved each row's Day into
+        // `workoutDayNumber`, each exercise's data into `values` and `type`
+        // into `typeId`, a shape nothing in the app reads. The "old" rows it
+        // meant to convert (`day` plus flat weight/reps) are the current
+        // shape, and its guard never matched current rows, so it kept
+        // reshaping live history. repairReshapedHistory below undoes it.
 
-            const workouts = JSON.parse(history);
-            if (workouts.length === 0) return;
-            if (workouts[0].dayOfWeek) return; // Already migrated
+        // Repairs rows in migrateWorkoutHistory's shape so the app can read
+        // them: copies `workoutDayNumber` into a missing `day`, and for an
+        // exercise with `values`, copies each value into a missing flat field
+        // and `typeId` into a missing `type`. It only adds fields; everything
+        // else, unknown fields included, is kept. A row or exercise that
+        // needs nothing comes back as the same object, and history that needs
+        // nothing comes back as the same array, so callers save only when
+        // the result differs. Runs on every load and every Import, in both
+        // repo modes; a per-row check is cheap and needs no sentinel.
+        const REPAIRABLE_VALUE_FIELDS = ['weight', 'reps', 'rounds', 'time', 'level'];
 
-            const migratedHistory = workouts.map(workout => {
-                const date = new Date(workout.date);
-                const dayOfWeek = date.toLocaleDateString('en-US', { weekday: 'long' });
-
-                // Migrate exercise format
-                const migratedExercises = workout.exercises.map(ex => {
-                    const values = {};
-                    if (ex.weight) values.weight = ex.weight;
-                    if (ex.reps) values.reps = ex.reps;
-                    if (ex.rounds) values.rounds = ex.rounds;
-                    if (ex.time) values.time = ex.time;
-                    if (ex.level) values.level = ex.level;
-
-                    return {
-                        id: ex.id,
-                        name: ex.name,
-                        category: ex.category,
-                        typeId: ex.type || 'standard', // Rename type → typeId
-                        values: values,
-                        order: ex.order
-                    };
-                });
-
-                return {
-                    date: workout.date,
-                    dayOfWeek: dayOfWeek,
-                    workoutDayNumber: workout.day, // Rename day → workoutDayNumber
-                    week: workout.week,
-                    exercises: migratedExercises,
-                    submitted: workout.submitted
-                };
+        function repairReshapedExercise(ex) {
+            if (!ex || typeof ex !== 'object' || !ex.values || typeof ex.values !== 'object') return ex;
+            const added = {};
+            REPAIRABLE_VALUE_FIELDS.forEach((f) => {
+                if (ex[f] === undefined && ex.values[f] !== undefined) added[f] = ex.values[f];
             });
-
-            storage.setItem('gymWorkoutHistory', JSON.stringify(migratedHistory));
+            if (ex.type === undefined && ex.typeId !== undefined) added.type = ex.typeId;
+            return Object.keys(added).length > 0 ? { ...ex, ...added } : ex;
         }
 
+        function repairReshapedRow(row) {
+            if (!row || typeof row !== 'object') return row;
+            let next = row;
+            if (row.day == null && row.workoutDayNumber != null) {
+                next = { ...next, day: row.workoutDayNumber };
+            }
+            if (Array.isArray(row.exercises)) {
+                const exercises = row.exercises.map(repairReshapedExercise);
+                if (exercises.some((ex, i) => ex !== row.exercises[i])) {
+                    next = { ...next, exercises };
+                }
+            }
+            return next;
+        }
 
+        function repairReshapedHistory(history) {
+            if (!Array.isArray(history)) return history;
+            const repaired = history.map(repairReshapedRow);
+            return repaired.some((row, i) => row !== history[i]) ? repaired : history;
+        }
+
+        // Only for a device with no schedule at all. An existing schedule,
+        // the client's own, is never replaced.
         function createDefaultSchedule() {
+            if (storage.getItem('gymScheduleConfig')) return;
             // Create a 2-day alternating schedule to preserve old behavior
             const defaultSchedule = {
                 version: 2,
