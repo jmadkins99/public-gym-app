@@ -22,6 +22,13 @@
         function App() {
             const [currentView, setCurrentView] = useState('workout');
             const [currentDay, setCurrentDay] = useState(1);
+            // Whether the saved config carries Jessi's mark (isJessiConfig).
+            // His Day alternates by his own sessions, his deck has no day
+            // pills and Settings has a Day toggle; everyone else is untouched.
+            const [isJessi, setIsJessi] = useState(false);
+            // The Day a just-submitted session was on, for the Day Breakdown,
+            // which must read that session's Day, not the Day Submit moved to.
+            const [breakdownDay, setBreakdownDay] = useState(null);
             const [workoutData, setWorkoutData] = useState({});
             const [loggedExercises, setLoggedExercises] = useState({});
             const [workoutHistory, setWorkoutHistory] = useState([]);
@@ -30,6 +37,12 @@
             // Gold toast for a PR log, matching the card's celebration.
             const [successIsPR, setSuccessIsPR] = useState(false);
             const [exercisesByDay, setExercisesByDay] = useState({});
+            // His Days alternate only once his program really has two of them
+            // (Anterior and Posterior). Until the program switch his saved
+            // config is still the one-day Full Body, which has nothing to
+            // alternate between and keeps its weekday-map behavior.
+            const jessiAlt = isJessi
+                && (exercisesByDay[1] || []).length > 0 && (exercisesByDay[2] || []).length > 0;
             const [schedule, setSchedule] = useState(null);
             const [exerciseCategories, setExerciseCategories] = useState([]);
             const [prTracking, setPrTracking] = useState(false);
@@ -65,6 +78,31 @@
                 document.addEventListener('visibilitychange', onVisible);
                 return () => document.removeEventListener('visibilitychange', onVisible);
             }, []);
+
+            // Jessi's Day for a load or a new date: the Day of today's open
+            // session, else a Day he picked in Settings earlier today on this
+            // device, else the opposite of his latest Anterior/Posterior
+            // session (Anterior with none, or after Full Body).
+            const jessiPickDay = (history) => {
+                const locked = getJessiLockedDay(history, exercisesByDay);
+                if (locked) return locked;
+                const pick = (todayOnlyStorage.load('dayPick') || {}).day;
+                if (pick === 1 || pick === 2) return pick;
+                return getJessiDefaultDay(history, exercisesByDay);
+            };
+            // The Day today's open session fixes, which freezes the toggle.
+            const jessiLockedDay = useMemo(
+                () => (jessiAlt ? getJessiLockedDay(workoutHistory, exercisesByDay) : null),
+                [jessiAlt, workoutHistory, exercisesByDay, today]);
+            // The Settings toggle: a Day for the rest of the calendar day.
+            // Refused while a session is open.
+            const chooseJessiDay = (day) => {
+                if (!jessiAlt || jessiLockedDay || day === currentDay) return;
+                todayOnlyStorage.save('dayPick', { day });
+                setCurrentDay(day);
+                setDeckIndex(0);
+                closeWeightBreakdown();
+            };
 
             // When each exercise's Weight Breakdown panel was opened today,
             // keyed by id — the start half of every movement's clock.
@@ -389,6 +427,7 @@
                     }
 
                     const config = savedConfig;
+                    setIsJessi(isJessiConfig(config));
 
                     // Check for version 2 format (from wizard)
                     if (config.version === 2 && config.days) {
@@ -512,7 +551,11 @@
                         restoredDay.current = null;
                         return;
                     }
-                    const chosen = todayEntry
+                    // Jessi's Day comes from his own sessions (open session,
+                    // then a pick made today, then the alternation), never from
+                    // the weekday map, which only has to fit two days.
+                    const chosen = jessiAlt ? jessiPickDay(workoutHistory)
+                        : todayEntry
                         ? todayEntry.workoutDayNumber
                         : schedule.workoutDays[0].workoutDayNumber;
                     setCurrentDay(chosen);
@@ -524,6 +567,16 @@
                     }
                 }
             }, [schedule, today]);
+
+            // Jessi's first Day. The effect above can run before his config,
+            // history and mark have all landed (the load sets state outside
+            // React's batching), so it may have picked from the weekday map;
+            // once hydrated, choose again from his own sessions. An open card
+            // restored from a reload keeps the Day it was opened on.
+            useEffect(() => {
+                if (!hydrated || !jessiAlt || expandedWeightBreakdown) return;
+                setCurrentDay(jessiPickDay(workoutHistory));
+            }, [hydrated, jessiAlt]);
 
             // Whether a row in today's workout was actually logged. A day's
             // record can hold rows with nothing in them, so presence in the
@@ -549,8 +602,12 @@
             // today's work onto two Days. Keyed on which Days today has, not on
             // the history itself, so a Day picked by hand is not undone by an
             // unrelated history edit.
+            // For Jessi only an unsubmitted session counts: a submitted one
+            // has released the Day, and following it would undo the move
+            // Submit Day just made.
             const loggedTodayKey = workoutHistory
                 .filter(w => new Date(w.date).toDateString() === today
+                    && !(jessiAlt && w.submitted)
                     && (w.exercises || []).some(hasLoggedData))
                 .map(w => String(w.day)).sort().join(',');
             useEffect(() => {
@@ -1181,6 +1238,18 @@
                 // inherit a panel tap from this one.
                 clearStartTimes();
 
+                if (jessiAlt) {
+                    // The session is closed, so the lock lifts and he moves to
+                    // the other Day. The Breakdown still reads the Day just
+                    // submitted, and a pick made for it is dropped so a reload
+                    // agrees with the deck.
+                    setBreakdownDay(todayWorkout.day);
+                    todayOnlyStorage.remove('dayPick');
+                    setCurrentDay(getJessiDefaultDay(updatedHistory, exercisesByDay));
+                    setDeckIndex(0);
+                    closeWeightBreakdown();
+                }
+
                 setShowDayBreakdown(true);
             };
 
@@ -1246,6 +1315,7 @@
                                 window.repo.saveScheduleConfig(imported.schedule);
                             }
                             if (imported.exerciseConfig) {
+                                setIsJessi(isJessiConfig(imported.exerciseConfig));
                                 // Check for version 2 format
                                 if (imported.exerciseConfig.version === 2 && imported.exerciseConfig.days) {
                                     const sortedDays = {};
@@ -1306,6 +1376,7 @@
                         setWorkoutData({});
                         setLoggedExercises({});
                         setExercisesByDay({});
+                        setIsJessi(false);
                         setSchedule(null);
                         setExerciseCategories([]);
                         setPrTracking(false);
@@ -1347,6 +1418,7 @@
                                 const savedExercises = storage.getItem('gymExerciseConfig');
                                 if (savedExercises) {
                                     const config = JSON.parse(savedExercises);
+                                    setIsJessi(isJessiConfig(config));
                                     if (config.version === 2 && config.days) {
                                         const sortedDays = {};
                                         Object.keys(config.days).forEach(dayNum => {
@@ -1435,6 +1507,11 @@
                             moveExercise={moveExercise}
                             schedule={schedule}
                             showCableStack={showCableStack()}
+                            isJessi={jessiAlt}
+                            currentDay={currentDay}
+                            lockedDay={jessiLockedDay}
+                            onChooseDay={chooseJessiDay}
+                            getDayName={getDayName}
                         />
                     )}
 
@@ -1457,10 +1534,12 @@
 
                     {showDayBreakdown && (
                         <DayBreakdownModal
-                            onClose={() => setShowDayBreakdown(false)}
+                            onClose={() => { setShowDayBreakdown(false); setBreakdownDay(null); }}
                             workoutHistory={workoutHistory}
-                            currentDay={currentDay}
-                            getCurrentExercises={getCurrentExercises}
+                            currentDay={breakdownDay !== null ? breakdownDay : currentDay}
+                            getCurrentExercises={breakdownDay !== null
+                                ? () => exercisesByDay[breakdownDay] || []
+                                : getCurrentExercises}
                             getPreviousWorkout={getPreviousWorkout}
                             foregroundAt={lastForegroundAt}
                         />
@@ -1495,6 +1574,7 @@
                             currentDay={currentDay}
                             setCurrentDay={setCurrentDay}
                             totalWorkoutDays={totalWorkoutDays}
+                            hideDayPills={jessiAlt}
                             getDayName={getDayName}
                             workoutData={workoutData}
                             loggedExercises={loggedExercises}

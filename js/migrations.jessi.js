@@ -294,3 +294,54 @@
         function migrateJessiToAnteriorPosterior() {}
         function migrateJessiToFullBody() {}
         function enableRepsDropdownForJessi() {}
+
+        // ====================================================================
+        // JESSI'S ALTERNATING DAYS (spec #16, F22 and F17)
+        // ====================================================================
+        // His two Days, Anterior (1) and Posterior (2), alternate by his own
+        // sessions instead of by weekday. Everything here is behind
+        // isJessiConfig, the same mark migrateJessiSplit uses; Ian's weekday
+        // map and day pills share the code around it and must not change.
+
+        // isJessiConfig (above) is the gate: a numeric `splitRevision` whose
+        // `coachPreset` stamp, if any, is his. Never the config's shape.
+
+        // Which of his two Days a stored session was on: 1 (Anterior), 2
+        // (Posterior), or null for anything else (a Full Body session, a
+        // retired day). The stored day (a number, or the personal app's
+        // 'anterior'/'posterior' label) must name a Day AND the session's rows
+        // must belong to that Day's roster: a Full Body session stored as
+        // day 1 before the switch carries other ids, so it is neither.
+        function jessiSessionDay(session, exercisesByDay) {
+            let day = null;
+            if (session.day === 1 || session.day === 'anterior') day = 1;
+            else if (session.day === 2 || session.day === 'posterior') day = 2;
+            if (day === null) return null;
+            const roster = new Set(((exercisesByDay || {})[day] || []).map(e => e.id));
+            return (session.exercises || []).some(e => roster.has(e.id)) ? day : null;
+        }
+
+        // The Day today's unsubmitted session is on, or null. Anything logged
+        // and not yet submitted fixes the Day until Submit Day.
+        function getJessiLockedDay(history, exercisesByDay, date = new Date()) {
+            const today = date.toDateString();
+            for (const w of history) {
+                if (w.submitted || new Date(w.date).toDateString() !== today) continue;
+                const day = jessiSessionDay(w, exercisesByDay);
+                if (day) return day;
+            }
+            return null;
+        }
+
+        // The Day he opens on: today's open session's Day, else the opposite of
+        // his most recent Anterior/Posterior session, else Anterior.
+        function getJessiDefaultDay(history, exercisesByDay, date = new Date()) {
+            const locked = getJessiLockedDay(history, exercisesByDay, date);
+            if (locked) return locked;
+            let latest = null;
+            for (const w of history) {
+                const day = jessiSessionDay(w, exercisesByDay);
+                if (day && (!latest || new Date(w.date) > new Date(latest.date))) latest = { date: w.date, day };
+            }
+            return latest && latest.day === 1 ? 2 : 1;
+        }

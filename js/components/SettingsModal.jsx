@@ -1,6 +1,7 @@
         const { useState, useEffect, useRef, useMemo } = React;
 
-        function SettingsModal({ onClose, onExport, onImport, onReset, exercisesByDay, updateExerciseName, moveExercise, schedule, showCableStack }) {
+        function SettingsModal({ onClose, onExport, onImport, onReset, exercisesByDay, updateExerciseName, moveExercise, schedule, showCableStack,
+                                isJessi, currentDay, lockedDay, onChooseDay, getDayName }) {
             const fileInputRef = useRef();
             const [settingsView, setSettingsView] = useState('main'); // 'main', 'exercises-1', 'exercises-2', etc.
             const [editingExercise, setEditingExercise] = useState(null);
@@ -108,6 +109,34 @@
                 <div className="modal-overlay" onClick={onClose}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-title">Settings</div>
+
+                        {/* Jessi's Day: his two Days alternate on their own, so
+                            this is only an override, good until midnight, and
+                            frozen once something is logged today. */}
+                        {isJessi && (
+                            <div className="settings-day">
+                                <div className="settings-day-label">Day</div>
+                                <div className="day-toggle" data-jessi-day-toggle
+                                     {...(lockedDay ? { 'data-locked': '' } : {})}>
+                                    {[1, 2].map(dayNum => (
+                                        <button
+                                            key={dayNum}
+                                            data-jessi-day={dayNum}
+                                            className={'day-pill' + (currentDay === dayNum ? ' active' : '')}
+                                            disabled={!!lockedDay}
+                                            onClick={() => onChooseDay(dayNum)}
+                                        >
+                                            {getDayName(dayNum)}
+                                        </button>
+                                    ))}
+                                </div>
+                                {lockedDay && (
+                                    <div className="settings-day-note" data-day-note>
+                                        Today is {getDayName(lockedDay)}. It switches after Submit Day.
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {Array.from({ length: totalWorkoutDays }, (_, i) => i + 1).map(dayNum => (
                             <button key={dayNum} className="modal-btn" onClick={() => setSettingsView(`exercises-${dayNum}`)}>
