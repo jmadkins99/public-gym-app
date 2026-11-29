@@ -7,8 +7,8 @@
         // (so the fresh-install and existing-device paths agree on one key for
         // the same movement), a starting weight, how the machine is loaded, a
         // PR step for one that moves by more than the 2.5 default, and Jessi's
-        // cable stack flag and hint (false and 0 included: an explicit value
-        // sticks). Omitted fields leave the app to guess. Both wizard paths
+        // cable stack flag (saved as true or absent, never false) and hint (0
+        // included: an explicit value sticks). Omitted fields leave the app to guess. Both wizard paths
         // build through here so a preset's values reach the config either way.
         function buildStandardExercise(ex, category, idx) {
             return {
@@ -22,7 +22,7 @@
                 ...(ex.startingWeight ? { startingWeight: ex.startingWeight } : {}),
                 ...(ex.loadType ? { loadType: ex.loadType } : {}),
                 ...(ex.increment !== undefined ? { increment: ex.increment } : {}),
-                ...(ex.cableStack !== undefined ? { cableStack: ex.cableStack } : {}),
+                ...(ex.cableStack === true ? { cableStack: true } : {}),
                 ...(ex.hint !== undefined ? { hint: ex.hint } : {}),
                 order: idx
             };

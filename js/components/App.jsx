@@ -1304,6 +1304,11 @@
                         // A Day picked by hand is this device's, for today only;
                         // the data arriving may belong to another Day entirely.
                         todayOnlyStorage.remove('dayPick');
+                        // What the screen will hold once the import lands, so
+                        // Jessi's live Day can be chosen from it below.
+                        let nextHistory = workoutHistory;
+                        let nextDays = exercisesByDay;
+                        let nextIsJessi = isJessi;
 
                         // Handle old format (just workout history array) or new format (object with configs).
                         // A backup from a device the retired migrateWorkoutHistory
@@ -1311,12 +1316,14 @@
                         if (Array.isArray(imported)) {
                             // Old format
                             const importedHistory = repairReshapedHistory(imported);
+                            nextHistory = importedHistory;
                             setWorkoutHistory(importedHistory);
                             window.repo.saveHistory(importedHistory);
                         } else {
                             // New format
                             if (imported.workoutHistory) {
                                 const importedHistory = repairReshapedHistory(imported.workoutHistory);
+                                nextHistory = importedHistory;
                                 setWorkoutHistory(importedHistory);
                                 window.repo.saveHistory(importedHistory);
                             }
@@ -1325,13 +1332,15 @@
                                 window.repo.saveScheduleConfig(imported.schedule);
                             }
                             if (imported.exerciseConfig) {
-                                setIsJessi(isJessiConfig(imported.exerciseConfig));
+                                nextIsJessi = isJessiConfig(imported.exerciseConfig);
+                                setIsJessi(nextIsJessi);
                                 // Check for version 2 format
                                 if (imported.exerciseConfig.version === 2 && imported.exerciseConfig.days) {
                                     const sortedDays = {};
                                     Object.keys(imported.exerciseConfig.days).forEach(dayNum => {
                                         sortedDays[dayNum] = imported.exerciseConfig.days[dayNum].sort((a, b) => a.order - b.order);
                                     });
+                                    nextDays = sortedDays;
                                     setExercisesByDay(sortedDays);
                                     if (imported.exerciseConfig.categories) {
                                         setExerciseCategories(imported.exerciseConfig.categories);
@@ -1346,6 +1355,7 @@
                                     if (imported.exerciseConfig.day2) {
                                         days[2] = imported.exerciseConfig.day2.sort((a, b) => a.order - b.order);
                                     }
+                                    nextDays = days;
                                     setExercisesByDay(days);
                                 }
                                 // Restore tracking flags into state
@@ -1363,6 +1373,15 @@
                                 }
                                 window.repo.saveExerciseConfig(imported.exerciseConfig);
                             }
+                        }
+
+                        // The hand pick is gone, so choose Jessi's Day again the
+                        // normal way: today's open session, else the alternation.
+                        if (nextIsJessi && (nextDays[1] || []).length > 0 && (nextDays[2] || []).length > 0) {
+                            setCurrentDay(getJessiLockedDay(nextHistory, nextDays)
+                                || getJessiDefaultDay(nextHistory, nextDays));
+                            setDeckIndex(0);
+                            closeWeightBreakdown();
                         }
 
                         setSuccessMessage('Data imported successfully!');
