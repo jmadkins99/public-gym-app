@@ -62,6 +62,24 @@ is pinned to `^18` because React 19 dropped the UMD builds entirely;
 `@babel/standalone` to `^7` because it has since moved to 8.x while
 `index.html` still requests 7.
 
+## Screenshots for a Screenshot check
+
+`tools/screens.js` seeds a client state, walks a list of screens and writes
+a PNG of each at phone (390x844, DPR 2) and desktop (1280x900) sizes:
+
+```bash
+node tests/tools/screens.js tests/tools/screens.example.js <out-dir>
+```
+
+The second argument is a screens module (see `tools/screens.example.js`, a
+seeded client's deck and History): it exports `seed` (what `seedPublicApp`
+takes) and `screens` (a `name` and an optional `run(page, helpers)` each).
+Copy the example outside the repo, change the seed and the steps, and point
+the script at it. The script prints each image path. It starts its own server
+on a free port and stops it and Chrome even when a step fails, and it only
+ever touches the `gym-local:` namespace. It is not a case: `run.sh` only
+reads `cases/`.
+
 ## CI
 
 `.github/workflows/tests.yml` runs the full suite on every branch push, split
@@ -138,6 +156,7 @@ tests/
 │   ├── select.js      (picks the --affected cases)
 │   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
+├── tools/             (screens.js: screenshots for a Screenshot check; not cases)
 ├── cases/             (each file is one test; runs independently)
 └── fixtures/          (other clients' presets, for 126)
 ```
