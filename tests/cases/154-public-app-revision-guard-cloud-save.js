@@ -15,9 +15,14 @@
 //   2. Saves at 20 and at 21 go through.
 //   3. A config with no splitRevision is written, even over a cloud revision.
 //   4. A failing cloud read lets the write through.
+//   5. Two saves issued back to back (19 then 20) land in call order even when
+//      the cloud reads resolve newest-first: the cloud ends at 20.
+//   6. A save whose cloud read is still pending when clearAll() runs does not
+//      write the config back afterwards.
 //
 // To verify this test is real: in saveExerciseConfig, remove the comparison
-// (always write) and check 1 fails.
+// (always write) and check 1 fails; remove the serialising chain and check 5
+// fails; remove the clearAll generation check and check 6 fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
@@ -51,9 +56,65 @@ const SAVE_PROBE = async ({ cloudConfig, failRead, config }) => {
 
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     repo.saveExerciseConfig(JSON.parse(JSON.stringify(config)));
-    await new Promise((r) => setTimeout(r, 200));
+    const deadline = Date.now() + 5000;
+    while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 5));
+    }
     const local = JSON.parse(storage.getItem('gymExerciseConfig'));
     return { cloud: stored.get(path) || null, local };
+};
+
+// Runs in the page. Like SAVE_PROBE, but cloud reads are held until released:
+// each get() captures the cloud's state when called and resolves only when this
+// probe releases it, newest first, so reads resolve out of order.
+// scenario 'order': save every config in `configs` back to back.
+// scenario 'reset': save configs[0], call clearAll() while its read is pending.
+const HELD_PROBE = async ({ scenario, cloudConfig, configs }) => {
+    const stored = new Map();
+    const pending = [];
+    const makeDoc = (p) => ({
+        path: p,
+        set: (data) => { stored.set(p, data); return Promise.resolve(); },
+        delete: () => { stored.delete(p); return Promise.resolve(); },
+        get: () => {
+            const seen = stored.get(p);
+            const snap = { exists: stored.has(p), data: () => seen };
+            return new Promise((resolve) => pending.push(() => resolve(snap)));
+        },
+        collection: (name) => makeCol(p + '/' + name),
+    });
+    const makeCol = (p) => {
+        const col = {
+            doc: (id) => makeDoc(p + '/' + id),
+            get: () => Promise.resolve({ docs: [] }),
+        };
+        col.orderBy = () => col;
+        return col;
+    };
+    window.firebase = { firestore: () => ({
+        collection: (name) => makeCol(name),
+        batch: () => {
+            const paths = [];
+            return {
+                delete: (ref) => { paths.push(ref.path); },
+                commit: () => { paths.forEach((x) => stored.delete(x)); return Promise.resolve(); },
+            };
+        },
+    }) };
+    const path = 'publicUsers/u/settings/exerciseConfig';
+    if (cloudConfig) stored.set(path, cloudConfig);
+
+    const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
+    configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
+    let cleared = Promise.resolve();
+    if (scenario === 'reset') cleared = repo.clearAll();
+    await cleared;
+    const deadline = Date.now() + 5000;
+    while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
+        if (pending.length) pending.pop()(); // newest read first
+        await new Promise((r) => setTimeout(r, 5));
+    }
+    return { cloud: stored.get(path) || null, pendingWrites: repo.status().pendingWrites };
 };
 
 const cfg = (rev, marker) => {
@@ -64,8 +125,9 @@ const cfg = (rev, marker) => {
 
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
-    const browser = await launch();
+    let browser;
     try {
+        browser = await launch();
         const page = await browser.newPage();
         const errors = attachConsole(page);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
@@ -94,11 +156,26 @@ const cfg = (rev, marker) => {
         const failing = await run(cfg(20, 'new'), cfg(19, 'old'), true);
         eq(failing.cloud, cfg(19, 'old'), 'a failing cloud read lets the write through');
 
+        const ordered = await page.evaluate(HELD_PROBE, {
+            scenario: 'order', cloudConfig: cfg(18, 'base'), configs: [cfg(19, 'first'), cfg(20, 'second')],
+        });
+        eq(ordered.pendingWrites, 0, 'both ordered saves settled');
+        eq(ordered.cloud, cfg(20, 'second'), 'saves land in call order even when reads resolve newest-first');
+
+        const reset = await page.evaluate(HELD_PROBE, {
+            scenario: 'reset', cloudConfig: cfg(18, 'base'), configs: [cfg(19, 'late')],
+        });
+        eq(reset.pendingWrites, 0, 'the save pending at clearAll settled');
+        eq(reset.cloud, null, 'a save pending when clearAll runs does not write the config back');
+
         eq(errors.filter(e => !/offline|write failed|read failed/.test(e)), [], 'no console errors');
         console.log('PASS: a stale revision never overwrites a newer cloud config.');
     } finally {
-        await browser.close();
-        await server.stop();
+        try {
+            if (browser) await browser.close();
+        } finally {
+            await server.stop();
+        }
     }
 })().catch(err => {
     console.error('FAIL:', err.message);

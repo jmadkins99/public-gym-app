@@ -63,6 +63,13 @@
             const settingsCol = userDoc.collection('settings');
 
             const lastSaved = new Map(); // entryId -> serialized entry
+            // Guarded exerciseConfig saves run one at a time, in call order
+            // (each waits for the previous to settle, success or not), so two
+            // reads resolving out of order can't leave the older write last.
+            // clearAll bumps clearGeneration: a guarded save started before it
+            // that hasn't written yet skips its write.
+            let guardChain = Promise.resolve();
+            let clearGeneration = 0;
             // The entryIds this page load has shown to the app or saved. A save
             // deletes only these: if the load fell back to an older device
             // copy (say the device was full), lastSaved still holds cloud
@@ -168,8 +175,10 @@
                     const incoming = config && config.splitRevision;
                     if (typeof incoming === 'number') {
                         const ref = settingsCol.doc('exerciseConfig');
-                        const snapshot = sanitize(config); // copy now: the caller may keep editing config
-                        const guarded = Promise.resolve()
+                        const payload = sanitize(config); // copy now: the caller may keep editing config
+                        const generation = clearGeneration;
+                        const write = () => generation === clearGeneration ? ref.set(payload) : null;
+                        const guarded = guardChain
                             .then(() => ref.get())
                             .then((snap) => {
                                 const cloud = snap && snap.exists ? snap.data() : null;
@@ -179,8 +188,9 @@
                                         ', newer than ' + incoming + '; save skipped');
                                     return null;
                                 }
-                                return ref.set(snapshot);
-                            }, () => ref.set(snapshot));
+                                return write();
+                            }, write);
+                        guardChain = guarded.then(() => {}, () => {});
                         track(guarded, 'exerciseConfig');
                     } else {
                         saveSettingsDoc('exerciseConfig', config);
@@ -202,6 +212,7 @@
                     ['exerciseConfig', 'scheduleConfig', 'setupCompleted', 'meta']
                         .forEach((docId) => batch.delete(settingsCol.doc(docId)));
                     lastSaved.clear();
+                    clearGeneration++;
                     return batch.commit()
                         .catch((e) => console.warn('[repo] cloud clear failed:', e))
                         .then(() => mirror.clearAll());
