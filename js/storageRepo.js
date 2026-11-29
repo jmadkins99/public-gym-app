@@ -82,7 +82,7 @@
             const ensureEntryIds = (history) => {
                 history.forEach((w) => {
                     if (!w.entryId) {
-                        const day = String(w.date || new Date().toISOString()).slice(0, 10);
+                        const day = String(w.date || new Date().toISOString()).slice(0, 10); // utc-ok: entryId label keeps the UTC date it always had; it is an id, not a calendar day
                         w.entryId = 'w-' + day + '-' + Math.random().toString(36).slice(2, 7);
                     }
                 });
@@ -180,7 +180,7 @@
         // One-time import of this device's local data into Firestore, run
         // during repo selection on the FIRST sign-in for this account
         // (settings/meta is the "already done" marker). Cloud entries win for
-        // any calendar day they cover; local entries fill the gaps. A JSON
+        // any calendar day and Day they cover; local entries fill the gaps. A JSON
         // backup auto-downloads before anything is uploaded. Failures are
         // non-fatal and retry next load (meta is only written on success).
         function migrateLocalToFirestore(user) {
@@ -221,7 +221,15 @@
                         settingsSnap.docs.forEach((d) => { cloudSettings[d.id] = d.data(); });
 
                         const localHistory = localData.workoutHistory || [];
-                        const dayOf = (w) => String(w.date || '').slice(0, 10);
+                        // One session per calendar day and Day, as logging
+                        // keys them (App.jsx: toDateString plus String(day)).
+                        // A client can train two Days on one date, so both
+                        // must survive. The saved timestamp is UTC, so
+                        // slicing it would call an 18:00 Phoenix session the
+                        // next day.
+                        const dayOf = (w) => new Date(w.date).toDateString() + '|' + String(w.day);
+                        // The entryId label keeps the UTC date, as before.
+                        const labelOf = (w) => String(w.date || '').slice(0, 10); // utc-ok: entryId label, not a calendar day; grouping uses dayOf
                         const cloudDays = new Set(cloudSnap.docs.map((d) => dayOf(d.data())));
 
                         const toUpload = [];
@@ -235,7 +243,7 @@
                         });
                         pickedByDay.forEach((w) => {
                             if (!w.entryId) {
-                                w.entryId = 'w-' + dayOf(w) + '-' + Math.random().toString(36).slice(2, 7);
+                                w.entryId = 'w-' + labelOf(w) + '-' + Math.random().toString(36).slice(2, 7);
                             }
                             toUpload.push(w);
                         });
