@@ -18,7 +18,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { bottomNav } = require('../lib/deck');
+const { bottomNav, readHistorySessions, historyPress, HISTORY_ACTIVE } = require('../lib/deck');
 const { eq } = require('../lib/assert');
 
 const dayOffset = (days, hour) => {
@@ -69,18 +69,25 @@ const DOES_NOT_FIT = {
     ],
 };
 
-const historyRows = (page) => page.evaluate(() =>
-    Array.from(document.querySelectorAll('.history-item')).map(item =>
-        Array.from(item.querySelectorAll('.history-exercise')).map(r => [
-            r.querySelector('.history-exercise-name').textContent.trim(),
-            r.querySelector('.history-exercise-data').textContent.trim(),
-        ])));
+// Newest date first: History is a deck of date cards, so this walks it.
+const historyRows = (page) => readHistorySessions(page, (item) =>
+    Array.from(item.querySelectorAll('.history-exercise')).map(r => [
+        r.querySelector('.history-exercise-name').textContent.trim(),
+        r.querySelector('.history-exercise-data').textContent.trim(),
+    ]));
 
-async function editRows(page, index) {
-    await page.evaluate((i) => {
-        const item = document.querySelectorAll('.history-item')[i];
-        Array.from(item.querySelectorAll('button')).find(b => b.textContent.includes('✏️')).click();
-    }, index);
+// Opens Edit on the nth session counting back from the newest, and closes it.
+async function editRows(page, nth) {
+    while (await historyPress(page, 'Next day')) { /* to today */ }
+    for (let seen = -1; ; ) {
+        const here = await page.evaluate((sel) =>
+            !!document.querySelector(sel + ' .history-item'), HISTORY_ACTIVE);
+        if (here && ++seen === nth) break;
+        if (!await historyPress(page, 'Previous day')) throw new Error('no session ' + nth);
+    }
+    await page.evaluate((sel) => {
+        document.querySelector(sel + ' .history-item button[aria-label="Edit workout"]').click();
+    }, HISTORY_ACTIVE);
     await page.waitForSelector('.modal', { timeout: 8000 });
     const names = await page.evaluate(() =>
         Array.from(document.querySelectorAll('.modal > div[style*="border"]'))

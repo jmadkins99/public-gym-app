@@ -93,7 +93,9 @@ function twoDaySchedule() {
         eq(anchored.length, 1, 'opening the panel stamped exactly one anchor');
 
         await bottomNav(page, 'History');
-        eq(await page.evaluate(() => !!document.querySelector('.deck-stage')), false,
+        // History is a deck too, so look for the Workout one by its exercise card.
+        eq(await page.evaluate(() =>
+            !!document.querySelector('.deck:not(.history-deck)') && !!document.querySelector('.history-deck')), false,
             'the deck is gone while History is up — the state under test is not its own');
 
         await bottomNav(page, 'Workout');

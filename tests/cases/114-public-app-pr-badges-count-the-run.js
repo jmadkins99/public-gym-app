@@ -23,7 +23,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { ACTIVE, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
+const { ACTIVE, readHistorySessions, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
 
 const NS = 'gym-local:';
@@ -86,39 +86,16 @@ async function enterSet(page, id, weight, reps) {
     await new Promise(r => setTimeout(r, 120));
 }
 
-// Every History entry, newest first, as [name, badge text, data-streak].
-// History pages by week and the seeded sessions straddle a week boundary on
-// some weekdays, so this walks back with Prev until it runs out, then returns
-// to the current week.
-async function readHistory(page) {
-    const readWeek = () => page.evaluate(() =>
-        Array.from(document.querySelectorAll('.history-item')).map(item =>
-            Array.from(item.querySelectorAll('.history-exercise')).map(row => {
-                const b = row.querySelector('[data-pr-badge]');
-                return [row.querySelector('.history-exercise-name').textContent.trim(),
-                    b ? b.textContent.trim() : null,
-                    b ? b.getAttribute('data-streak') : null];
-            })));
-    const clickNav = (label) => page.evaluate((label) => {
-        const btn = Array.from(document.querySelectorAll('button'))
-            .find(b => b.textContent.includes(label));
-        if (!btn || btn.disabled) return false;
-        btn.click();
-        return true;
-    }, label);
-    const all = [...await readWeek()];
-    let back = 0;
-    while (back < 4 && await clickNav('Prev')) {
-        back++;
-        await new Promise(r => setTimeout(r, 150));
-        all.push(...await readWeek());
-    }
-    for (let i = 0; i < back; i++) {
-        await clickNav('Next');
-        await new Promise(r => setTimeout(r, 150));
-    }
-    return all;
-}
+// Every History entry, newest date first, as [name, badge text, data-streak]
+// per row. History is a deck of date cards, so this walks it back from the
+// newest card to the first and returns to the newest.
+const readHistory = (page) => readHistorySessions(page, (item) =>
+    Array.from(item.querySelectorAll('.history-exercise')).map(row => {
+        const b = row.querySelector('[data-pr-badge]');
+        return [row.querySelector('.history-exercise-name').textContent.trim(),
+            b ? b.textContent.trim() : null,
+            b ? b.getAttribute('data-streak') : null];
+    }));
 
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
