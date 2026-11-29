@@ -1462,7 +1462,7 @@
                             gap: '10px',
                             fontSize: '14px'
                         }}>
-                            <span style={{ flex: 1 }}>☁️ Sign in to sync your workouts across devices</span>
+                            <span style={{ flex: 1 }}>Sign in to sync your workouts across devices</span>
                             <button
                                 onClick={() => window.repoSignIn()}
                                 style={{
@@ -1473,17 +1473,13 @@
                                 Sign in
                             </button>
                             <button
+                                className="text-btn"
                                 onClick={() => {
                                     storage.setItem('syncPromptDismissed', 'true');
                                     setShowSyncPrompt(false);
                                 }}
-                                style={{
-                                    padding: '6px 10px', background: 'transparent',
-                                    border: '1px solid #2a2a3a', borderRadius: '4px',
-                                    color: '#8a8aa0', cursor: 'pointer'
-                                }}
                             >
-                                ✕
+                                Dismiss
                             </button>
                         </div>
                     )}
@@ -1565,7 +1561,7 @@
                                 <h1>Gym Tracker</h1>
                                 <div className="week-indicator">Week {currentWeek}</div>
                             </div>
-                            <button className="settings-btn" onClick={() => setShowSettings(true)}>⚙️</button>
+                            <SettingsButton onClick={() => setShowSettings(true)} />
                         </div>
                     </div>
 

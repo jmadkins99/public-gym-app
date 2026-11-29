@@ -268,12 +268,15 @@
                                             <span style={{ fontSize: '12px', color: '#8a8aa0' }}>
                                                 Dutch gym cable stack PR adjustment
                                             </span>
-                                            <input
-                                                type="checkbox"
-                                                data-field="cableStack"
-                                                checked={tempCableStack}
-                                                onChange={(e) => setTempCableStack(e.target.checked)}
-                                            />
+                                            <span className="switch">
+                                                <input
+                                                    type="checkbox"
+                                                    data-field="cableStack"
+                                                    checked={tempCableStack}
+                                                    onChange={(e) => setTempCableStack(e.target.checked)}
+                                                />
+                                                <span className="switch-track"></span>
+                                            </span>
                                         </label>
                                     </div>
                                 ) : null}

@@ -47,7 +47,7 @@ async function openSettings(page) {
 }
 
 // Walks every "Manage Day N Exercises" view looking for the named exercise,
-// opens its ✏️ editor, sets the load type, and saves.
+// opens its Edit editor, sets the load type, and saves.
 async function setLoadType(page, exerciseName, loadType) {
     await openSettings(page);
 
@@ -68,10 +68,10 @@ async function setLoadType(page, exerciseName, loadType) {
         const opened = await page.evaluate((name) => {
             const rows = Array.from(document.querySelectorAll('.modal div'));
             const row = rows.find(r => r.textContent.trim().startsWith(name)
-                && Array.from(r.querySelectorAll('button')).some(b => b.textContent.includes('✏️')));
+                && Array.from(r.querySelectorAll('button')).some(b => b.textContent.trim() === 'Edit'));
             if (!row) return false;
             const pencil = Array.from(row.querySelectorAll('button'))
-                .find(b => b.textContent.includes('✏️'));
+                .find(b => b.textContent.trim() === 'Edit');
             pencil.click();
             return true;
         }, exerciseName);

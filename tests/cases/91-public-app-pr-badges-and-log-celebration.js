@@ -2,7 +2,7 @@
 // ----------------------
 // The public app uses one PR definition for four visible surfaces:
 //
-//   1. logged-card "🔥 PR" badges
+//   1. logged-card "PR" badges
 //   2. the two-second gold celebration before the deck advances
 //   3. Submit Day's PR count and row badges
 //   4. History's PR badges, which do not wait for Submit Day — today's
@@ -106,7 +106,7 @@ async function readHistoryRows(page) {
                 const badge = row.querySelector('[data-pr-badge]');
                 return {
                     name: row.querySelector('.history-exercise-name')?.textContent.trim() || null,
-                    badge: badge ? badge.textContent.trim() : null,
+                    badge: badge ? window.pillView(badge).visible : null,
                     badgeBg: badge ? getComputedStyle(badge).backgroundColor : null,
                     badgeBorder: badge ? getComputedStyle(badge).borderTopColor : null,
                 };
@@ -129,7 +129,7 @@ async function readActiveReview(page) {
             id: card ? card.getAttribute('data-exercise-id') : null,
             celebrating: !!card?.classList.contains('pr-celebrating'),
             cardAnimation: card ? getComputedStyle(card).animationName : null,
-            loggedPR: loggedPR ? loggedPR.textContent.trim() : null,
+            loggedPR: loggedPR ? window.pillView(loggedPR).visible : null,
             loggedPRBg: loggedPR ? getComputedStyle(loggedPR).backgroundColor : null,
             loggedPRBorder: loggedPR ? getComputedStyle(loggedPR).borderTopColor : null,
         };
@@ -221,7 +221,7 @@ async function readActiveReview(page) {
         eq(prToast && prToast.pr, true, 'public a PR log turns the logged toast gold');
         ok((prToast.animation || '').includes('prBadgeGlow'),
             'public the gold toast glows like the PR badge');
-        eq(celebrating.loggedPR, '🔥 PR',
+        eq(celebrating.loggedPR, 'PR',
             'public held logged card shows the PR badge during the celebration');
         eq(celebrating.loggedPRBg, BADGE_BG,
             'public logged PR badge uses the shared transparent background');
@@ -260,7 +260,7 @@ async function readActiveReview(page) {
         eq(stillOpen[0], false, 'the newest public history entry is still unsubmitted');
 
         const preSubmitRows = await readHistoryRows(page);
-        eq(preSubmitRows.find(r => r.name === 'Chest Press')?.badge, '🔥 PR',
+        eq(preSubmitRows.find(r => r.name === 'Chest Press')?.badge, 'PR',
             'public History badges an improvement at LOG time, before Submit Day');
         eq(preSubmitRows.find(r => r.name === 'Incline Press')?.badge, null,
             'public History gives a non-improvement no pre-submit badge');
@@ -272,7 +272,7 @@ async function readActiveReview(page) {
             const rowInfo = Array.from(document.querySelectorAll('[data-timing-row]'))
                 .map(row => ({
                     id: row.getAttribute('data-timing-row'),
-                    badge: row.querySelector('[data-day-breakdown-pr-badge]')?.textContent.trim() || null,
+                    badge: row.querySelector('[data-day-breakdown-pr-badge]') ? window.pillView(row.querySelector('[data-day-breakdown-pr-badge]')).visible : null || null,
                 }));
             return {
                 prCount: document.querySelector('[data-pr-count]')?.textContent.trim() || null,
@@ -288,7 +288,7 @@ async function readActiveReview(page) {
             'public Submit Day always shows timing details when timing exists');
         eq(submitDayState.hasDetailsToggle, false,
             'public Submit Day no longer renders the optional details toggle');
-        eq(submitDayState.rowInfo.find(r => r.id === 'chest')?.badge, '🔥 PR',
+        eq(submitDayState.rowInfo.find(r => r.id === 'chest')?.badge, 'PR',
             'public Submit Day marks the row that counted as a PR');
         eq(submitDayState.rowInfo.find(r => r.id === 'incline')?.badge, null,
             'public Submit Day does not mark a non-PR row');
@@ -304,7 +304,7 @@ async function readActiveReview(page) {
         const historyRows = await readHistoryRows(page);
         const chestHistory = historyRows.find(r => r.name === 'Chest Press');
         const inclineHistory = historyRows.find(r => r.name === 'Incline Press');
-        eq(chestHistory.badge, '🔥 PR',
+        eq(chestHistory.badge, 'PR',
             'public History shows the PR badge beside the improved exercise');
         eq(chestHistory.badgeBg, BADGE_BG,
             'public History PR badge uses the shared transparent background');

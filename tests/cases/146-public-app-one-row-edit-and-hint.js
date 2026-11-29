@@ -61,7 +61,7 @@ const clickInRow = (page, id, test) => page.evaluate((id, test) => {
 }, id, test);
 
 async function startEdit(page, id) {
-    await clickInRow(page, id, '✏');
+    await clickInRow(page, id, 'Edit');
     await waitFor(page, 'the hint field', () => !!document.querySelector('input[data-field="hint"]'));
 }
 

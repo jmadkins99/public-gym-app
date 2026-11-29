@@ -1,7 +1,7 @@
 // What this test covers
 // ----------------------
 // The public app's PR increment dropdown, the twin of case 110. In
-// Settings > Manage Day N Exercises > ✏️ there is a "PR Increment" dropdown
+// Settings > Manage Day N Exercises > Edit there is a "PR Increment" dropdown
 // under "How It's Loaded", offering the four real plate steps. It is saved by
 // the same Save button as the rest of the form, so Cancel undoes it, and the
 // saved number reaches the card's PR suggestion.
@@ -73,7 +73,7 @@ async function clickPencil(page, id) {
     await page.evaluate((id) => {
         const row = document.querySelector(`.exercise-row[data-exercise-id="${id}"]`);
         Array.from(row.querySelectorAll('button'))
-            .find(b => b.textContent.includes('✏')).click();
+            .find(b => b.textContent.trim() === 'Edit').click();
     }, id);
     await waitFor(page, `the increment field on ${id}`,
         (id) => !!document.querySelector(

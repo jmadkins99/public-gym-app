@@ -1,7 +1,7 @@
 // What this test covers
 // ----------------------
 // The public twin of the personal app's run counts (0bed15e, 5b3e63c). A PR
-// badge says "🔥 PR" for a lone improvement and "🔥 N" once the run is two or
+// badge says "PR" for a lone improvement and "×N" once the run is two or
 // more, on all three surfaces that badge a logged set:
 //
 //   1. History rows — counted as of THAT entry, not today, so an older row in
@@ -15,7 +15,7 @@
 // on the 95; a following 110 reads 2; a repeat breaks the run, so a later
 // improvement starts again at 1.
 //
-// To verify this test is real: make the badge text always '🔥 PR'. Every "🔥 2"
+// To verify this test is real: make the badge text always 'PR'. Every "×2"
 // assertion fails; the lone-PR assertions still pass, so the run and the lone
 // case are told apart.
 
@@ -93,7 +93,7 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
     Array.from(item.querySelectorAll('.history-exercise')).map(row => {
         const b = row.querySelector('[data-pr-badge]');
         return [row.querySelector('.history-exercise-name').textContent.trim(),
-            b ? b.textContent.trim() : null,
+            b ? window.pillView(b).visible : null,
             b ? b.getAttribute('data-streak') : null];
     }));
 
@@ -134,9 +134,9 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
         ok(await logCard(page, { settle: 250, waitForAutoAdvance: false }), 'logged Chest Press');
         const chestCard = await page.evaluate((sel) => {
             const b = document.querySelector(sel + ' [data-logged-pr-badge]');
-            return b ? [b.textContent.trim(), b.getAttribute('data-streak')] : null;
+            return b ? [window.pillView(b).visible, b.getAttribute('data-streak')] : null;
         }, ACTIVE);
-        eq(chestCard, ['🔥 2', '2'], 'the logged card counts the run the set just extended');
+        eq(chestCard, ['×2', '2'], 'the logged card counts the run the set just extended');
         await page.waitForFunction((sel) => {
             const c = document.querySelector(sel + ' .card[data-exercise-id]');
             return c && c.getAttribute('data-exercise-id') !== 'chest';
@@ -146,9 +146,9 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
         ok(await logCard(page, { settle: 250, waitForAutoAdvance: false }), 'logged Incline Press');
         const inclineCard = await page.evaluate((sel) => {
             const b = document.querySelector(sel + ' [data-logged-pr-badge]');
-            return b ? [b.textContent.trim(), b.getAttribute('data-streak')] : null;
+            return b ? [window.pillView(b).visible, b.getAttribute('data-streak')] : null;
         }, ACTIVE);
-        eq(inclineCard, ['🔥 PR', null], 'a lone PR still reads PR, with no count');
+        eq(inclineCard, ['PR', null], 'a lone PR still reads PR, with no count');
         await new Promise(r => setTimeout(r, 2500));
 
         // --- History, before Submit Day ------------------------------------
@@ -156,8 +156,8 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
         await page.waitForSelector('.history-item', { timeout: 8000 });
         const before = await readHistory(page);
         eq(before, [
-            [['Chest Press', '🔥 2', '2'], ['Incline Press', '🔥 PR', null]],
-            [['Chest Press', '🔥 PR', null], ['Incline Press', null, null]],
+            [['Chest Press', '×2', '2'], ['Incline Press', 'PR', null]],
+            [['Chest Press', 'PR', null], ['Incline Press', null, null]],
             [['Chest Press', null, null], ['Incline Press', null, null]],
         ], 'History counts each row as of its own entry: today reads 2, three days ago keeps its lone PR');
 
@@ -169,14 +169,14 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
             Array.from(document.querySelectorAll('[data-timing-row]')).map(row => {
                 const b = row.querySelector('[data-day-breakdown-pr-badge]');
                 return [row.getAttribute('data-timing-row'),
-                    b ? b.textContent.trim() : null, b ? b.getAttribute('data-streak') : null];
+                    b ? window.pillView(b).visible : null, b ? b.getAttribute('data-streak') : null];
             }));
-        eq(rows, [['chest', '🔥 2', '2'], ['incline', '🔥 PR', null]],
+        eq(rows, [['chest', '×2', '2'], ['incline', 'PR', null]],
             'Submit Day counts the same run History does');
 
         await page.evaluate(() => {
             const close = Array.from(document.querySelectorAll('button'))
-                .find(b => /^Close$/i.test(b.textContent.trim()));
+                .find(b => /^Close$/i.test(window.pillView(b).visible));
             if (close) close.click();
         });
         await new Promise(r => setTimeout(r, 250));

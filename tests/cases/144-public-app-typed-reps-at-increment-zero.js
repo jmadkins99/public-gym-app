@@ -136,7 +136,7 @@ async function openSettingsRow(page, id) {
     await waitFor(page, 'exercise rows', () => document.querySelectorAll('.exercise-row').length > 0);
     await page.evaluate((id) => {
         const r = document.querySelector(`.exercise-row[data-exercise-id="${id}"]`);
-        Array.from(r.querySelectorAll('button')).find(b => b.textContent.includes('✏')).click();
+        Array.from(r.querySelectorAll('button')).find(b => b.textContent.trim() === 'Edit').click();
     }, id);
     await waitFor(page, 'the increment field', (id) => !!document.querySelector(
         `.exercise-row[data-exercise-id="${id}"] select[data-field="increment"]`), id);

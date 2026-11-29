@@ -114,10 +114,8 @@
                 (isLogged ? ' logged' : '') +
                 (isCelebrating ? ' pr-celebrating' : '');
             const loggedPRBadge = () => loggedPR ? (
-                <div className="streak-badge logged-pr-badge" data-logged-pr-badge
-                     data-streak={loggedPRStreak > 1 ? loggedPRStreak : undefined}>
-                    {prBadgeText(loggedPRStreak)}
-                </div>
+                <PRPill streak={loggedPRStreak} className="streak-badge logged-pr-badge" data-logged-pr-badge
+                        data-streak={loggedPRStreak > 1 ? loggedPRStreak : undefined} />
             ) : null;
             const exerciseNameWithLoggedPR = (className = 'exercise-name card-open-name') => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
@@ -220,7 +218,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -309,7 +307,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -403,7 +401,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -483,7 +481,7 @@
                             onClick={() => onLog(exercise.id)}
                             disabled={isLogged}
                         >
-                            {isLogged ? '✓ Logged' : 'LOG'}
+                            {isLogged ? 'Logged' : 'LOG'}
                         </button>
                     </div>
                 );
@@ -676,7 +674,7 @@
                             tests compare that node's textContent to the bare
                             exercise name. */}
                         {!isLogged && prStreak ? (
-                            <div className="streak-badge" data-streak={prStreak}>🔥 {prStreak}</div>
+                            <PRPill streak={prStreak} className="streak-badge" data-streak={prStreak} />
                         ) : null}
                     </div>
                     {/* The user's own note for this exercise (Settings). Open
@@ -765,7 +763,7 @@
                         onClick={() => onLog(exercise.id)}
                         disabled={isLogged}
                     >
-                        {isLogged ? '✓ Logged' : 'LOG'}
+                        {isLogged ? 'Logged' : 'LOG'}
                     </button>
                 </div>
             );

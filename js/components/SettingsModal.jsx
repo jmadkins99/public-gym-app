@@ -41,54 +41,37 @@
                                         border: '1px solid #2a2a3a',
                                         opacity: exercise.enabled === false ? 0.5 : 1
                                     }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <div className="exercise-row-line">
                                                 {/* A long name shrinks and wraps; the arrows and
-                                                    Edit wrap under it rather than being pushed
-                                                    off the row. */}
-                                                <div style={{ flex: '1 1 120px', minWidth: 0, fontWeight: '600', overflowWrap: 'anywhere' }}>
+                                                    Edit wrap together under it rather than being
+                                                    pushed off the row. */}
+                                                <div className="exercise-row-name" style={{ fontWeight: '600' }}>
                                                     {exercise.name}
                                                 </div>
+                                                <div className="exercise-row-controls">
                                                 <button
                                                     onClick={() => moveExercise(day, exercise.id, 'up')}
                                                     disabled={idx === 0}
-                                                    style={{
-                                                        padding: '4px 8px',
-                                                        background: idx === 0 ? '#0d0d1a' : '#1a1a2a',
-                                                        border: '1px solid #2a2a3a',
-                                                        borderRadius: '4px',
-                                                        color: idx === 0 ? '#555' : '#8a8aa0',
-                                                        cursor: idx === 0 ? 'not-allowed' : 'pointer'
-                                                    }}
+                                                    className="text-btn"
+                                                    aria-label="Move up"
                                                 >
-                                                    ↑
-                                                    </button>
+                                                        ↑
+                                                </button>
                                                 <button
                                                     onClick={() => moveExercise(day, exercise.id, 'down')}
                                                     disabled={idx === exercises.length - 1}
-                                                    style={{
-                                                        padding: '4px 8px',
-                                                        background: idx === exercises.length - 1 ? '#0d0d1a' : '#1a1a2a',
-                                                        border: '1px solid #2a2a3a',
-                                                        borderRadius: '4px',
-                                                        color: idx === exercises.length - 1 ? '#555' : '#8a8aa0',
-                                                        cursor: idx === exercises.length - 1 ? 'not-allowed' : 'pointer'
-                                                    }}
+                                                    className="text-btn"
+                                                    aria-label="Move down"
                                                 >
-                                                    ↓
+                                                        ↓
                                                 </button>
                                                 <button
                                                     onClick={() => setEditingExercise(exercise.id)}
-                                                    style={{
-                                                        padding: '4px 8px',
-                                                        background: '#1a1a2a',
-                                                        border: '1px solid #2a2a3a',
-                                                        borderRadius: '4px',
-                                                        color: '#8a8aa0',
-                                                        cursor: 'pointer'
-                                                    }}
+                                                    className="text-btn"
                                                 >
-                                                    ✏️
+                                                        Edit
                                                 </button>
+                                                </div>
                                             </div>
                                     </div>
                                     )
@@ -140,7 +123,7 @@
 
                         {Array.from({ length: totalWorkoutDays }, (_, i) => i + 1).map(dayNum => (
                             <button key={dayNum} className="modal-btn" onClick={() => setSettingsView(`exercises-${dayNum}`)}>
-                                ✏️ Manage Day {dayNum} Exercises
+                                Manage Day {dayNum} Exercises
                             </button>
                         ))}
 
@@ -157,7 +140,7 @@
                                     fontSize: '14px'
                                 }}>
                                     <div style={{ marginBottom: '8px' }}>
-                                        ☁️ Syncing as <strong>{window.repo.status().email}</strong>
+                                        Syncing as <strong>{window.repo.status().email}</strong>
                                         {window.repo.status().pendingWrites > 0 &&
                                             <span style={{ color: '#8a8aa0' }}> ({window.repo.status().pendingWrites} pending)</span>}
                                     </div>
@@ -167,20 +150,20 @@
                                 </div>
                             ) : (
                                 <button className="modal-btn" onClick={() => window.repoSignIn()}>
-                                    ☁️ Sign in with Google to sync
+                                    Sign in with Google to sync
                                 </button>
                             )
                         )}
                         {window.FIREBASE_READY && <div style={{ height: '1px', background: '#2a2a3a', margin: '12px 0' }}></div>}
 
                         <button className="modal-btn" onClick={onExport}>
-                            💾 Backup Data (Export)
+                            Export Data
                         </button>
                         <button className="modal-btn" onClick={() => fileInputRef.current.click()}>
-                            📤 Import Data
+                            Import Data
                         </button>
                         <button className="modal-btn danger" onClick={onReset}>
-                            🗑️ Reset All Data
+                            Reset All Data
                         </button>
                         <input
                             ref={fileInputRef}

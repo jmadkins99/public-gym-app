@@ -385,13 +385,6 @@
             return streak;
         }
 
-        // What a PR badge says: "🔥 PR" for a lone improvement, "🔥 N" once the
-        // run is two or more. One helper so History, the logged card and Submit
-        // Day cannot describe the same streak two ways.
-        function prBadgeText(streak) {
-            return streak > 1 ? '🔥 ' + streak : '🔥 PR';
-        }
-
         // The mirror image of getMinimalistStagnation: how many consecutive
         // times this lift has moved *forward*. Same history walk, no slice —
         // a streak has no ceiling. Renders as the gold-outline flame pill in the

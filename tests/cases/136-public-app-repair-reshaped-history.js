@@ -134,7 +134,7 @@ const readHistoryRows = (page) => page.evaluate((sel) => {
     return Array.from(item.querySelectorAll('.history-exercise')).map(row => ({
         name: row.querySelector('.history-exercise-name').textContent.trim(),
         data: row.querySelector('.history-exercise-data').textContent.trim(),
-        badge: row.querySelector('[data-pr-badge]') ? row.querySelector('[data-pr-badge]').textContent.trim() : null,
+        badge: row.querySelector('[data-pr-badge]') ? window.pillView(row.querySelector('[data-pr-badge]')).visible : null,
     }));
 }, HISTORY_ACTIVE);
 
@@ -143,7 +143,7 @@ async function checkRepairedScreens(page, label) {
     await waitFor(page, 'a History entry', () => !!document.querySelector('.history-item'));
     const rows = await readHistoryRows(page);
     eq(rows, [
-        { name: 'Lat Pulldown', data: '110lbs × 8', badge: '🔥 PR' },
+        { name: 'Lat Pulldown', data: '110lbs × 8', badge: 'PR' },
         { name: 'Seated Row', data: 'NA', badge: null },
     ], label + ': History lists the Day\'s roster with the repaired weights and the PR badge');
 
