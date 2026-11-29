@@ -110,18 +110,43 @@
         // looked up by id among every current exercise, falling back to the
         // stored name when nothing matches. Old rows missing newer fields are
         // returned as they are.
+        //
+        // An exercise switched off in Settings (`enabled === false`) is left
+        // out of a session that did not log it, so it does not show as NA;
+        // where the session logged it, it still shows, so nothing logged is
+        // ever hidden.
         function getSessionRows(workout, exercisesByDay) {
             const stored = workout.exercises || [];
+            const storedById = new Map(stored.map(e => [e.id, e]));
             const roster = (exercisesByDay && exercisesByDay[workout.day]) || [];
             const rosterIds = new Set(roster.map(e => e.id));
-            if (roster.length > 0 && stored.every(e => rosterIds.has(e.id))) {
-                return roster;
-            }
             const current = new Map();
             Object.values(exercisesByDay || {}).forEach(list =>
                 (list || []).forEach(e => current.set(e.id, e)));
-            return stored.map(e =>
+            const shown = (e) => current.get(e.id)?.enabled !== false
+                || (storedById.has(e.id) && sessionRowHasData(storedById.get(e.id)));
+
+            if (roster.length > 0 && stored.every(e => rosterIds.has(e.id))) {
+                return roster.filter(shown);
+            }
+            return stored.filter(shown).map(e =>
                 current.has(e.id) ? { ...e, name: current.get(e.id).name } : e);
+        }
+
+        // Whether a stored session row holds anything the user logged. A
+        // session's first log writes a placeholder row for every exercise on
+        // the day (a bodyweight one even carries weight 'Body Weight'), so the
+        // row's presence means nothing; each type is judged on the field its
+        // log fills, and NA is not an answer.
+        function sessionRowHasData(row) {
+            const filled = (v) => !!v && String(v).trim() !== '' && v !== 'NA';
+            if (row.isCardio || row.type === 'cardio') {
+                return filled(row.intensity) || (row.minutes || 0) > 0 || (row.seconds || 0) > 0;
+            }
+            if (row.type === 'assault-bike') return filled(row.rounds);
+            if (row.type === 'stairmaster') return filled(row.time);
+            if (row.type === 'bodyweight') return filled(row.reps);
+            return filled(row.weight) || filled(row.reps);
         }
 
         // Get week number for a specific date

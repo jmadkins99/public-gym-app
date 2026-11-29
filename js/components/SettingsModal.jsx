@@ -10,9 +10,12 @@
             const [tempMaxReps, setTempMaxReps] = useState('');
             const [tempLoadType, setTempLoadType] = useState('pin');
             const [tempIncrement, setTempIncrement] = useState('');
+            // On the workout or not. Absent on a saved exercise means on.
+            const [tempEnabled, setTempEnabled] = useState(true);
 
             const handleStartEdit = (exercise) => {
                 setEditingExercise(exercise.id);
+                setTempEnabled(exercise.enabled !== false);
                 setTempName(exercise.name);
                 setTempSets(exercise.sets || '');
                 setTempMinReps(exercise.minReps || '');
@@ -39,7 +42,10 @@
                         minReps: tempMinReps === '' ? '' : parseInt(tempMinReps) || 0,
                         maxReps: tempMaxReps === '' ? '' : parseInt(tempMaxReps) || 0,
                         loadType: tempLoadType,
-                        ...(incrementChanged ? { increment } : {})
+                        ...(incrementChanged ? { increment } : {}),
+                        // Written only when it changed, so an exercise nobody
+                        // switches never grows the key.
+                        ...(tempEnabled !== (exercise.enabled !== false) ? { enabled: tempEnabled } : {})
                     });
                 }
                 setEditingExercise(null);
@@ -76,7 +82,8 @@
                                         borderRadius: '8px',
                                         padding: '12px',
                                         marginBottom: '8px',
-                                        border: '1px solid #2a2a3a'
+                                        border: '1px solid #2a2a3a',
+                                        opacity: exercise.enabled === false ? 0.5 : 1
                                     }}>
                                         {editingExercise === exercise.id ? (
                                             <div>
@@ -240,6 +247,24 @@
                                                         })()}
                                                     </>
                                                 )}
+                                                {/* On the workout or not, last in the form.
+                                                    Committed by Save. Off takes the card off
+                                                    the deck and leaves the row, its place and
+                                                    its history alone. */}
+                                                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer', marginBottom: '12px' }}>
+                                                    <span style={{ fontSize: '12px', color: '#8a8aa0' }}>
+                                                        Enabled
+                                                    </span>
+                                                    <span className="switch">
+                                                        <input
+                                                            type="checkbox"
+                                                            data-field="enabled"
+                                                            checked={tempEnabled}
+                                                            onChange={(e) => setTempEnabled(e.target.checked)}
+                                                        />
+                                                        <span className="switch-track"></span>
+                                                    </span>
+                                                </label>
                                                 <div style={{ display: 'flex', gap: '8px' }}>
                                                     <button
                                                         onClick={() => handleSaveEdit(day, exercise)}
