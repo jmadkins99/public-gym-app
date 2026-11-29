@@ -90,7 +90,7 @@ const norm = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'o
 // What one table row must become on a device, in full.
 const expectedEntry = ([day, id, name, increment, cableStack, hint], order) => ({
     id, name, category: CATEGORY[day], typeId: 'standard', sets: 1, minReps: 6, maxReps: 8,
-    loadType: 'pin', increment, cableStack, hint,
+    loadType: 'pin', increment, ...(cableStack === true ? { cableStack } : {}), hint,
     order: order,
 });
 const expectedDay = (day) => TABLE.filter(r => r[0] === day).map((r, i) => expectedEntry(r, i));
@@ -402,12 +402,12 @@ const OLD_ROWS = (date, submitted) => ({
     eq(app.migrateJessiSplit(fb, undefined, FULL_BODY_SCHEDULE).history, null, 'no history: no patch');
     eq(open.submitted, false, 'the input history is not mutated');
 
-    // Seeding keeps an explicit 0 and false.
+    // Seeding keeps an explicit 0; a false cable flag is left off (true or absent).
     const edge = loadApp().app;
     const first = edge.JESSI_PROGRAM[0].movements[0];
     first.increment = 0; first.cableStack = false;
     const seeded = edge.migrateJessiSplit(fullBodyConfig(), [], FULL_BODY_SCHEDULE).config.days[1][0];
-    eq([seeded.increment, seeded.cableStack], [0, false], 'a table 0 and false are seeded, not dropped');
+    eq([seeded.increment, 'cableStack' in seeded], [0, false], 'a table 0 is seeded, a table false is omitted');
 
     // === 5. A later revision: his edits stay ==================================
     const next = loadApp({ bump: 1 }).app;

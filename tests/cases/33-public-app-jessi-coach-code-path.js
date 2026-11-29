@@ -100,7 +100,7 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
             Object.fromEntries(all.map(e => [e.name, INCREMENTS[e.name] || 1.25])), 'his PR steps');
         eq(all.filter(e => e.cableStack === true).map(e => e.name),
             all.map(e => e.name).filter(n => !NO_CABLE.includes(n)), 'the cable stack flags');
-        eq(all.filter(e => e.cableStack === false).map(e => e.name), NO_CABLE, 'and the explicit false ones');
+        eq(all.filter(e => !('cableStack' in e)).map(e => e.name), NO_CABLE, 'and no field at all on the rest, never false');
         eq(all.filter(e => !e.hint).map(e => e.name), [], 'every exercise has a hint');
         eq(all.find(e => e.name === 'Squats').hint, 'Dumbbells', 'Squats: Dumbbells');
         eq([all.filter(e => e.startingWeight !== undefined).length,

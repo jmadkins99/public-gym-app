@@ -152,6 +152,16 @@
             return !!exercise && exercise.cableStack === true && resolveLoadType(exercise) === 'pin';
         }
 
+        // The exercise as the PR math should see it: the cable stack is behind
+        // the same Jessi gate as its switch, so on any other config a stray
+        // `cableStack: true` (an import, a hand edit) is dropped, not honoured.
+        function gateCableStack(exercise, isJessi) {
+            if (isJessi || !exercise || exercise.cableStack === undefined) return exercise;
+            const rest = Object.assign({}, exercise);
+            delete rest.cableStack;
+            return rest;
+        }
+
         // Smallest weight the stack can make that is >= w: a stack plate plus
         // 0, 1 or 2 microplates, capped at CABLE_STACK_TOP. Every value is a
         // multiple of 0.25, so the float math is exact.

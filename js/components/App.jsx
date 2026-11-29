@@ -1590,6 +1590,7 @@
                             prTracking={prTracking}
                             advancedPrTracking={advancedPrTracking}
                             minimalistPrTracking={minimalistPrTracking}
+                            isJessi={isJessi}
                             repsDropdown={repsDropdown}
                             expandedWeightBreakdown={expandedWeightBreakdown}
                             openWeightBreakdown={openWeightBreakdown}
