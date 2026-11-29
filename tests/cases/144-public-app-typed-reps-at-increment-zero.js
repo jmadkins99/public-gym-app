@@ -155,7 +155,11 @@ async function chooseIncrement(page, id, value) {
         Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, value);
         select.dispatchEvent(new Event('change', { bubbles: true }));
     }, id, value);
-    await new Promise(r => setTimeout(r, 100));
+    // The Min/Max Reps fields are hidden exactly at 0, so wait for that to show.
+    await waitFor(page, `the ${id} form to show increment ${value}`, (id, zero) => {
+        const t = document.querySelector(`.exercise-row[data-exercise-id="${id}"]`).textContent;
+        return t.includes('Min Reps') === !zero;
+    }, id, value === '0');
 }
 
 const verdicts = (page) => page.evaluate(() => ({

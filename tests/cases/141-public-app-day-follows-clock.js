@@ -18,7 +18,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { goToCardById, revealCard, isRevealed, startAnchors, selectDeckDay } = require('../lib/deck');
+const { goToCardById, revealCard, isRevealed, startAnchors, selectDeckDay, afterRender } = require('../lib/deck');
 const { setNow } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
 
@@ -79,7 +79,7 @@ async function open(browser, server, now, { history } = {}) {
     }, NS);
     await page.reload({ waitUntil: 'networkidle0' });
     await waitForApp(page);
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(page, 'the Day pills to show an active Day', () => !!document.querySelector('.day-pill.active'));
     return { page, errors };
 }
 
@@ -99,7 +99,7 @@ async function open(browser, server, now, { history } = {}) {
 
             // Same calendar day, back to the foreground: nothing changes.
             await foreground(page);
-            await new Promise(r => setTimeout(r, 300));
+            await afterRender(page);
             eq(await activeDay(page), '1', 'a foreground return on the same date keeps the Day');
             ok(await isRevealed(page), 'and the open card');
 
@@ -120,7 +120,7 @@ async function open(browser, server, now, { history } = {}) {
             const { page } = await open(browser, server, '2026-11-23T12:00:00-07:00');
             await selectDeckDay(page, 2);
             await foreground(page);
-            await new Promise(r => setTimeout(r, 300));
+            await afterRender(page);
             eq(await activeDay(page), '2', 'a Day picked by hand stays through a same-date return');
             await page.close();
         }

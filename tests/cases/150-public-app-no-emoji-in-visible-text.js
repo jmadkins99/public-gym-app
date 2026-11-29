@@ -179,7 +179,13 @@ async function enterSet(page, id, weight, reps) {
         Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(reps, r);
         reps.dispatchEvent(new Event(reps.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
     }, ACTIVE, weight, reps);
-    await new Promise(r => setTimeout(r, 120));
+    await waitFor(page, `${id} to show ${weight} x ${reps}`, (sel, w, r) => {
+        const card = document.querySelector(sel);
+        const wi = card.querySelector('input[type="number"][inputmode="decimal"]');
+        const ri = card.querySelector('select[data-field="reps"]') ||
+            card.querySelector('input[type="number"][inputmode="numeric"]');
+        return wi.value === w && ri.value === r;
+    }, ACTIVE, weight, reps);
 }
 
 // A flame that really draws: path, a resolving gradient, a non-empty box.

@@ -13,6 +13,10 @@
 //     current match under its stored name;
 //   * Edit shows the same rows as History;
 //   * old rows lacking newer fields (no type, no min/max reps) still render.
+//
+// Mutation that proves it real: make getSessionRows always return today's
+// roster (drop the "every stored id belongs to that day" check) and the
+// non-fitting session loses its stored rows, so the second case fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');

@@ -111,7 +111,10 @@ async function clickRowButton(page, id, label) {
         const row = document.querySelector(`.exercise-row[data-exercise-id="${id}"]`);
         Array.from(row.querySelectorAll('button')).find(b => b.textContent.trim() === label).click();
     }, id, label);
-    await new Promise(r => setTimeout(r, 100));
+    // Only Save is clicked: it closes the form.
+    await waitFor(page, `the form on ${id} to close after ${label}`,
+        (id) => !document.querySelector(
+            `.exercise-row[data-exercise-id="${id}"] select[data-field="increment"]`), id);
 }
 
 const hasSwitch = (page, id) => page.evaluate((sel) =>

@@ -119,7 +119,8 @@ const activeId = (page) => page.evaluate((sel) => {
         await revealCard(page);
         const before = await startAnchors(page);
         ok(before.a1, 'opening the card stamped its start');
-        await new Promise((r) => setTimeout(r, 1100));
+        // The form's clock reads whole seconds since the anchor, so let a real second pass.
+        await waitFor(page, 'a second to pass since the card opened', (t) => Date.now() - new Date(t).getTime() >= 1100, before.a1);
 
         await swipeDownToEdit(page);
         eq(await quickForm(page), ['a1'], 'swiping down opens the form for just this exercise');

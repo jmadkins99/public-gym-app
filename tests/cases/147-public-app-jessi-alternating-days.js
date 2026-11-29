@@ -43,7 +43,13 @@ async function enterSet(page, id, weight, reps) {
         Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(repsEl, r);
         repsEl.dispatchEvent(new Event(repsEl.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
     }, ACTIVE, weight, reps);
-    await new Promise(r => setTimeout(r, 120));
+    await waitFor(page, `${id} to show ${weight} x ${reps}`, (sel, w, r) => {
+        const card = document.querySelector(sel);
+        const wi = card.querySelector('input[type="number"][inputmode="decimal"]');
+        const ri = card.querySelector('select[data-field="reps"]') ||
+            card.querySelector('input[type="number"][inputmode="numeric"]');
+        return wi.value === w && ri.value === r;
+    }, ACTIVE, weight, reps);
 }
 
 const NS = 'gym-local:';
@@ -105,26 +111,26 @@ async function open(browser, server, { history = [], jessi = true, now = NOW } =
     }, NS);
     await page.reload({ waitUntil: 'networkidle0' });
     await waitForApp(page);
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(page, 'the first card of the Day to render', (sel) => !!document.querySelector(sel + ' .card[data-exercise-id]'), ACTIVE);
     return { page, errors };
 }
 
 const reload = async (page) => {
     await page.reload({ waitUntil: 'networkidle0' });
     await waitForApp(page);
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(page, 'the first card of the Day to render', (sel) => !!document.querySelector(sel + ' .card[data-exercise-id]'), ACTIVE);
 };
 
 const openSettings = async (page) => {
     await page.evaluate(() => document.querySelector('.settings-btn').click());
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(page, 'Settings to open', () => !!document.querySelector('.modal'));
 };
 const closeSettings = async (page) => {
     await page.evaluate(() => {
         const b = Array.from(document.querySelectorAll('.modal-btn')).find(x => /^Close$/.test(x.textContent.trim()));
         if (b) b.click();
     });
-    await new Promise(r => setTimeout(r, 300));
+    await waitFor(page, 'Settings to close', () => !document.querySelector('.modal'));
 };
 const toggle = (page) => page.evaluate(() => {
     const t = document.querySelector('[data-jessi-day-toggle]');
@@ -137,7 +143,8 @@ const toggle = (page) => page.evaluate(() => {
 });
 const pickInSettings = async (page, day) => {
     await page.evaluate((d) => document.querySelector('[data-jessi-day="' + d + '"]').click(), day);
-    await new Promise(r => setTimeout(r, 400));
+    await waitFor(page, 'the Settings toggle to show Day ' + day,
+        (d) => document.querySelector('[data-jessi-day="' + d + '"]').classList.contains('active'), day);
 };
 
 const skipADay = (page) => page.evaluate(() => {
@@ -209,7 +216,7 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
                     .find(x => /close|done|ok/i.test(x.textContent.trim()));
                 if (b) b.click();
             });
-            await new Promise(r => setTimeout(r, 400));
+            await waitFor(page, 'the Breakdown to close', () => !document.querySelector('.modal'));
             eq(await activeDay(page), 2, 'the deck moved to Posterior');
             await reload(page);
             eq(await activeDay(page), 2, 'and a reload agrees: the submitted Day does not lock');

@@ -168,6 +168,12 @@ async function bottomNav(page, label) {
     await new Promise((r) => setTimeout(r, 400));
 }
 
+// Two animation frames: React has committed whatever the last event set off.
+// For a case that asserts something did NOT change, where no visible result
+// can be waited on.
+const afterRender = (page) => page.evaluate(() =>
+    new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
 // ---- History deck ---------------------------------------------------------
 // History is one card per calendar date on the same rail, so only the card on
 // screen and its two neighbours are mounted. A case that wants every session
@@ -177,15 +183,21 @@ const HISTORY_ACTIVE = '.history-deck .deck-slot:not([aria-hidden="true"])';
 // Press one of the History footer's controls: 'Previous day', 'Next day',
 // '← Week' or 'Week →'. Returns false if it is missing or disabled.
 async function historyPress(page, label) {
-    const pressed = await page.evaluate((l) => {
+    const before = await page.evaluate((l) => {
         const btn = Array.from(document.querySelectorAll('.history-foot button'))
             .find((b) => b.getAttribute('aria-label') === l || b.textContent.trim() === l);
-        if (!btn || btn.disabled) return false;
+        if (!btn || btn.disabled) return null;
+        const shown = document.querySelector('[data-history-shown]').getAttribute('data-history-shown');
         btn.click();
-        return true;
+        return shown;
     }, label);
-    await new Promise((r) => setTimeout(r, 80));
-    return pressed;
+    if (before === null) return false;
+    // An enabled control always moves the deck, so wait for the date to change.
+    await page.waitForFunction((b) =>
+        document.querySelector('[data-history-shown]').getAttribute('data-history-shown') !== b,
+    { timeout: 20000, polling: 50 }, before)
+        .catch(() => { throw new Error('timed out after 20s waiting for History to move after ' + label); });
+    return true;
 }
 
 // The YYYY-MM-DD of the card on screen.
@@ -424,5 +436,5 @@ module.exports = {
     activeName, deckPosition, deckIndex, onFinishCard,
     stepTo, selectDeckDay, bottomNav,
     HISTORY_ACTIVE, historyPress, historyShown, readHistorySessions,
-    startAnchors, todayWorkout, readDeckNames, readDeckCard, goToCard, goToCardAndLog, setWeightAndOpen, goToCardById, logCardById, submitDay,
+    afterRender, startAnchors, todayWorkout, readDeckNames, readDeckCard, goToCard, goToCardAndLog, setWeightAndOpen, goToCardById, logCardById, submitDay,
 };
