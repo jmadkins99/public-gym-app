@@ -226,24 +226,35 @@
                         // A client can train two Days on one date, so both
                         // must survive. The saved timestamp is UTC, so
                         // slicing it would call an 18:00 Phoenix session the
-                        // next day.
-                        const dayOf = (w) => new Date(w.date).toDateString() + '|' + String(w.day);
+                        // next day. Rows from the oldest history migration
+                        // carry the Day as workoutDayNumber, and a date that
+                        // won't parse keeps its raw text so two such rows
+                        // don't collapse into one "Invalid Date".
+                        const sessionKeyOf = (w) => {
+                            const d = new Date(w.date);
+                            const calendarDay = isNaN(d.getTime()) ? 'raw:' + String(w.date) : d.toDateString();
+                            return calendarDay + '|' + String(w.day != null ? w.day : w.workoutDayNumber);
+                        };
                         // The entryId label keeps the UTC date, as before.
-                        const labelOf = (w) => String(w.date || '').slice(0, 10); // utc-ok: entryId label, not a calendar day; grouping uses dayOf
-                        const cloudDays = new Set(cloudSnap.docs.map((d) => dayOf(d.data())));
+                        const entryIdDateOf = (w) => String(w.date || '').slice(0, 10); // utc-ok: entryId label, not a calendar day; grouping uses sessionKeyOf
+                        const cloudKeys = new Set(cloudSnap.docs.map((d) => sessionKeyOf(d.data())));
+                        // A local row whose entryId is already a cloud doc is
+                        // skipped too: uploading it would overwrite the cloud's.
+                        const cloudIds = new Set(cloudSnap.docs.map((d) => d.id));
 
                         const toUpload = [];
-                        const pickedByDay = new Map();
+                        const pickedByKey = new Map();
                         localHistory.forEach((w) => {
-                            if (cloudDays.has(dayOf(w))) return;
-                            const existing = pickedByDay.get(dayOf(w));
+                            const key = sessionKeyOf(w);
+                            if (cloudKeys.has(key) || (w.entryId && cloudIds.has(w.entryId))) return;
+                            const existing = pickedByKey.get(key);
                             if (!existing || (w.submitted && !existing.submitted)) {
-                                pickedByDay.set(dayOf(w), w);
+                                pickedByKey.set(key, w);
                             }
                         });
-                        pickedByDay.forEach((w) => {
+                        pickedByKey.forEach((w) => {
                             if (!w.entryId) {
-                                w.entryId = 'w-' + labelOf(w) + '-' + Math.random().toString(36).slice(2, 7);
+                                w.entryId = 'w-' + entryIdDateOf(w) + '-' + Math.random().toString(36).slice(2, 7);
                             }
                             toUpload.push(w);
                         });
