@@ -60,12 +60,8 @@
                                     minute: '2-digit'
                                 });
 
-                                // Get all exercises for this day.
-                                // Fall back to the workout's own exercises for legacy days
-                                // (e.g. Jessi's old Legs/Day 3 after the AP migration).
-                                const allExercises = (exercisesByDay[workout.day] && exercisesByDay[workout.day].length > 0)
-                                    ? exercisesByDay[workout.day]
-                                    : (workout.exercises || []);
+                                // Same rows as the Edit modal; see getSessionRows in utils.js.
+                                const allExercises = getSessionRows(workout, exercisesByDay);
 
                                 // Numbered within the week, counting down from the
                                 // newest. Mirrors the personal app.

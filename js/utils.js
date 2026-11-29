@@ -98,6 +98,32 @@
             return getConsecutiveWeek(new Date(), workoutHistory);
         }
 
+        // The rows History and Edit render for a stored session.
+        //
+        // Today's roster for the session's day is used only when that day has
+        // one and every id the session stored belongs to it: renames, reorders
+        // and not-yet-logged movements then show through. Otherwise the
+        // session's own stored rows are used, so nothing it logged is hidden
+        // and no movement it never had shows as NA. This matters once a
+        // client's program changes shape under old sessions (Jessi's Full Body
+        // day 1 against a later Anterior day 1). Names in the stored rows are
+        // looked up by id among every current exercise, falling back to the
+        // stored name when nothing matches. Old rows missing newer fields are
+        // returned as they are.
+        function getSessionRows(workout, exercisesByDay) {
+            const stored = workout.exercises || [];
+            const roster = (exercisesByDay && exercisesByDay[workout.day]) || [];
+            const rosterIds = new Set(roster.map(e => e.id));
+            if (roster.length > 0 && stored.every(e => rosterIds.has(e.id))) {
+                return roster;
+            }
+            const current = new Map();
+            Object.values(exercisesByDay || {}).forEach(list =>
+                (list || []).forEach(e => current.set(e.id, e)));
+            return stored.map(e =>
+                current.has(e.id) ? { ...e, name: current.get(e.id).name } : e);
+        }
+
         // Get week number for a specific date
         function getWeekNumber(date, workoutHistory) {
             return getConsecutiveWeek(date, workoutHistory);
