@@ -32,7 +32,8 @@
                                 ...(def.isCardio ? { isCardio: true } : {}),
                                 ...(def.minReps !== undefined ? { minReps: def.minReps } : {}),
                                 ...(def.maxReps !== undefined ? { maxReps: def.maxReps } : {}),
-                                ...(repsRange ? { repsFloor: repsRange.min } : {}),
+                                ...(type === 'standard' && usesTypedReps(def) ? { repsFloor: null }
+                                    : repsRange ? { repsFloor: repsRange.min } : {}),
                                 [field]: value
                             });
                         }
@@ -251,6 +252,7 @@
                                             />
                                             <input
                                                 type="number"
+                                                data-field="reps"
                                                 placeholder="Reps"
                                                 value={editedExercise?.reps || ''}
                                                 onChange={(e) => handleExerciseChange(exercise.id, 'reps', e.target.value)}

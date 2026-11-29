@@ -13,8 +13,8 @@
 //      counted as done (1995eba).
 //   3. Editing a past day can fill in an exercise that day never logged. The
 //      edit used to be silently dropped (56ef30e).
-//   4. History lists a week newest first and numbers its days within the week,
-//      however the entries sit in storage.
+//   4. A History card lists a date's sessions oldest first, however the
+//      entries sit in storage.
 //   5. The header puts "Week N" on the title line (fca67f7's compact header),
 //      so the card below gets the height back.
 //   6. parseTimeToSeconds takes a non-string without throwing. Its strict
@@ -27,6 +27,7 @@
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
+const { HISTORY_ACTIVE } = require('../lib/deck');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 const { ACTIVE, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
@@ -155,25 +156,20 @@ const NEWER = {
         });
         await new Promise(r => setTimeout(r, 250));
 
-        // --- 4. History order and numbering --------------------------------
+        // --- 4. History order -----------------------------------------------
         await bottomNav(page, 'History');
-        await page.waitForSelector('.history-item', { timeout: 8000 });
-        const titles = await page.evaluate(() => Array.from(document.querySelectorAll('.history-item'))
-            .map(item => {
-                const text = item.textContent;
-                const m = text.match(/Day (\d+)/);
-                const reps = Array.from(item.querySelectorAll('.history-exercise-data')).map(d => d.textContent.trim())[0];
-                return [m ? Number(m[1]) : null, reps];
-            }));
-        eq(titles, [[3, '105lbs × 6'], [2, '100lbs × 7'], [1, '100lbs × 6']],
-            'newest first, numbered 3, 2, 1 within the week, whatever the storage order');
+        await page.waitForSelector('.history-card', { timeout: 8000 });
+        const titles = await page.evaluate((sel) => Array.from(document.querySelectorAll(sel + ' .history-item'))
+            .map(item => Array.from(item.querySelectorAll('.history-exercise-data > div:first-child')).map(d => d.textContent.trim())[0]),
+            HISTORY_ACTIVE);
+        eq(titles, ['100lbs × 6', '100lbs × 7', '105lbs × 6'],
+            'all three sessions of the day sit on one card, oldest first, whatever the storage order');
 
         // --- 3. Edit a past day, filling in an exercise it never logged ----
-        await page.evaluate(() => {
-            const items = document.querySelectorAll('.history-item');
-            const oldest = items[items.length - 1];
-            Array.from(oldest.querySelectorAll('button')).find(b => b.textContent.includes('✏')).click();
-        });
+        await page.evaluate((sel) => {
+            const oldest = document.querySelector(sel + ' .history-item');
+            oldest.querySelector('button[aria-label="Edit workout"]').click();
+        }, HISTORY_ACTIVE);
         await waitFor(page, 'the edit modal', () =>
             Array.from(document.querySelectorAll('button')).some(b => b.textContent.includes('Save Changes')));
         await page.evaluate(() => {

@@ -139,10 +139,6 @@
                 }
             });
 
-            // The history entry whose stopwatch was tapped. Distinct from
-            // showDayBreakdown, which only ever finds TODAY's workout.
-            const [timingWorkout, setTimingWorkout] = useState(null);
-
             // Opening a Weight Breakdown is what starts a movement's clock, so
             // it is one-way: there is no Hide arm, and re-pressing the button on
             // the card already open does nothing. A toggle would make "which tap
@@ -200,14 +196,17 @@
             const restoreOpenCard = (days, history) => {
                 const today = new Date().toDateString();
                 for (const id of Object.keys(exerciseStartTimes)) {
-                    const dayNum = Object.keys(days).find(d => (days[d] || []).some(ex => ex.id === id));
+                    // A switched-off movement is not on the deck, so there is
+                    // no card to put back open.
+                    const dayNum = Object.keys(days).find(d => (days[d] || []).some(ex => ex.id === id && ex.enabled !== false));
                     if (dayNum === undefined) continue;
                     const record = history.find(w => new Date(w.date).toDateString() === today
                         && String(w.day) === String(dayNum) && !w.submitted);
                     const row = record && record.exercises.find(e => e.id === id);
                     if (row && hasLoggedData(row)) continue;
 
-                    const roster = [...days[dayNum]].sort((a, b) => a.order - b.order);
+                    const roster = days[dayNum].filter(ex => ex.enabled !== false)
+                        .sort((a, b) => a.order - b.order);
                     restoredDay.current = Number(dayNum);
                     setCurrentDay(Number(dayNum));
                     setDeckIndex(roster.findIndex(ex => ex.id === id));
@@ -222,7 +221,10 @@
             const [showDayBreakdown, setShowDayBreakdown] = useState(false);
             const [showEditWorkout, setShowEditWorkout] = useState(false);
             const [editingWorkout, setEditingWorkout] = useState(null);
-            const [viewingWeek, setViewingWeek] = useState(1);
+            // The History card on screen, as a YYYY-MM-DD date key. The
+            // History tab puts it back on the newest session's date; see
+            // HistoryDeck.
+            const [viewingDate, setViewingDate] = useState(() => historyDateKey(new Date()));
             const [showWizard, setShowWizard] = useState(false);
             const [fieldErrors, setFieldErrors] = useState({});
             const [hydrated, setHydrated] = useState(false);
@@ -508,9 +510,6 @@
                         window.repo.saveHistory(migratedHistory);
                     }
 
-                    // Set viewing week to current week
-                    setViewingWeek(currentWeek);
-
                     // Mark migration as complete
                     hasMigratedWeeks.current = true;
                 }
@@ -671,8 +670,13 @@
                 }
             }, [workoutHistory, currentDay]);
 
+            // The deck's roster: the day's exercises minus any switched off in
+            // Settings (`enabled` absent means on). Everything that counts or
+            // creates cards reads this: the deck, "X of N", new sessions and
+            // Day Breakdown. Settings reads exercisesByDay, so a disabled
+            // exercise keeps its row there.
             const getCurrentExercises = () => {
-                return exercisesByDay[currentDay] || [];
+                return (exercisesByDay[currentDay] || []).filter(ex => ex.enabled !== false);
             };
 
             const getTodayWorkout = () => {
@@ -836,7 +840,7 @@
                 // data.reps. No-op for the free-type input (no such <select>).
                 if (!data.reps) {
                     const card = document.querySelector(`[data-exercise-id="${exerciseId}"]`);
-                    const repsSelect = card && card.querySelector('select[data-field="reps"]');
+                    const repsSelect = card && card.querySelector('[data-field="reps"]');
                     if (repsSelect && repsSelect.value) {
                         data = { ...data, reps: repsSelect.value };
                     }
@@ -864,6 +868,9 @@
                         errors[`${exerciseId}-weight`] = true;
                     }
                     if (!data.reps || data.reps.toString().trim() === '') {
+                        errors[`${exerciseId}-reps`] = true;
+                    } else if (usesTypedReps(exercise) && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
+                        // A typed box takes a whole number of 1 or more.
                         errors[`${exerciseId}-reps`] = true;
                     }
 
@@ -987,7 +994,8 @@
                         reps: finalData.reps || '',
                         minReps: exercise.minReps,
                         maxReps: exercise.maxReps,
-                        ...(repsRange ? { repsFloor: repsRange.min } : {})
+                        ...(usesTypedReps(exercise) ? { repsFloor: null }
+                            : repsRange ? { repsFloor: repsRange.min } : {})
                     };
                 }
 
@@ -1495,6 +1503,12 @@
                             lockedDay={jessiLockedDay}
                             onChooseDay={chooseJessiDay}
                             getDayName={getDayName}
+                            showCableStack={(() => {
+                                // Jessi only: read the saved config's own stamp, the
+                                // same one buildExerciseConfig carries forward.
+                                try { return isJessiConfig(JSON.parse(storage.getItem('gymExerciseConfig'))); }
+                                catch (e) { return false; }
+                            })()}
                         />
                     )}
 
@@ -1508,14 +1522,6 @@
                                 : getCurrentExercises}
                             getPreviousWorkout={getPreviousWorkout}
                             foregroundAt={lastForegroundAt}
-                        />
-                    )}
-
-                    {timingWorkout && (
-                        <TimeDetailsModal
-                            workout={timingWorkout}
-                            foregroundAt={lastForegroundAt}
-                            onClose={() => setTimingWorkout(null)}
                         />
                     )}
 
@@ -1570,17 +1576,15 @@
                             setDeckIndex={setDeckIndex}
                             foregroundAt={lastForegroundAt}
                         />}
-                        {currentView === 'weekly' && <WeeklyView
+                        {currentView === 'weekly' && <HistoryDeck
                             workoutHistory={workoutHistory}
-                            viewingWeek={viewingWeek}
-                            setViewingWeek={setViewingWeek}
-                            currentWeek={currentWeek}
+                            viewingDate={viewingDate}
+                            setViewingDate={setViewingDate}
                             exercisesByDay={exercisesByDay}
                             onEditWorkout={(workout) => {
                                 setEditingWorkout(workout);
                                 setShowEditWorkout(true);
                             }}
-                            onViewTiming={setTimingWorkout}
                             foregroundAt={lastForegroundAt}
                         />}
                     </div>
@@ -1597,7 +1601,11 @@
                         </button>
                         <button
                             className={`bottom-nav-btn ${currentView === 'weekly' ? 'active' : ''}`}
-                            onClick={() => { setCurrentView('weekly'); setViewingWeek(currentWeek); window.scrollTo(0, 0); }}
+                            onClick={() => {
+                                setCurrentView('weekly');
+                                setViewingDate(historyOpeningDateKey(workoutHistory, new Date()));
+                                window.scrollTo(0, 0);
+                            }}
                         >
                             <span className="bottom-nav-icon">≡</span>
                             History

@@ -296,37 +296,6 @@
             color: #666;
         }
 
-        .week-nav {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .week-nav-btn {
-            padding: 8px 16px;
-            background: #1a1a2a;
-            border: 1px solid #2a2a3a;
-            color: #8a8aa0;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-
-        .week-nav-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-
-        .week-title {
-            flex: 1;
-            text-align: center;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
         .history-item {
             background: #0d0d1a;
             border-radius: 12px;
@@ -375,6 +344,161 @@
         .history-exercise-data {
             font-weight: 600;
             flex: none;
+        }
+
+        /* ---- History deck ----
+           The same rail as the Workout deck, but only horizontal drags are
+           the deck's: a vertical one scrolls a card too long for the stage. */
+        .history-deck .deck-stage {
+            touch-action: pan-y;
+        }
+
+        /* Two classes, to win over the plain .card rule further down, whose
+           overflow: hidden would otherwise clip a card taller than the stage. */
+        .card.history-card {
+            min-height: 0;
+            overflow-y: auto;
+            /* Never sideways: a horizontal drag is the deck's, not the card's. */
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            padding: 20px 18px;
+        }
+
+        /* Inside a card the session is the card, so it drops its own box.
+           A date with two sessions stacks them, a hairline apart. */
+        .history-card .history-item {
+            background: none;
+            border: none;
+            border-radius: 0;
+            padding: 0;
+            margin: 0;
+            flex: none;
+        }
+
+        .history-card .history-item + .history-item {
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid #1c1c2c;
+        }
+
+        /* A long unbroken name wraps rather than pushing the row wider. */
+        .history-card .history-exercise-name {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .history-card .history-exercise-data {
+            text-align: right;
+        }
+
+        /* The exercise's time, under its weight and reps. */
+        .history-exercise-time {
+            margin-top: 2px;
+            font-size: 12px;
+            font-weight: 400;
+            color: #777;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* The total after the day label reads as a figure, not part of the
+           spaced capitals: "PUSH · 58m". */
+        .history-total {
+            text-transform: none;
+            letter-spacing: normal;
+            font-weight: 600;
+        }
+
+        .history-time-note {
+            margin-top: 10px;
+            color: #777;
+            font-size: 12px;
+        }
+
+        .history-card .history-date {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .history-date-text {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .history-day-label {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--accent-muted);
+        }
+
+        /* Edit: the outline gear, one per session. Bordered like the other
+           small buttons and never below a 44px tap target AS RENDERED: the
+           app opens at initial-scale 0.75, so 44 / 0.75 = 59 CSS px. */
+        .history-edit {
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 59px;
+            min-height: 59px;
+            padding: 0;
+            background: #1a1a2a;
+            border: 1px solid #2a2a3a;
+            border-radius: 8px;
+            color: var(--accent-muted);
+            cursor: pointer;
+        }
+
+        .history-edit:active {
+            transform: scale(0.98);
+        }
+
+        .settings-gear {
+            display: block;
+            flex: none;
+        }
+
+        .history-rest {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            font-size: 16px;
+        }
+
+        /* The 7-day jumps beside the 1-day arrows. */
+        .history-jump {
+            flex: none;
+            min-height: 44px;
+            padding: 0 12px;
+            background: #1a1a2a;
+            border: 1px solid #2a2a3a;
+            border-radius: 8px;
+            color: #8a8aa0;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .history-jump:disabled {
+            background: #0d0d1a;
+            color: #555;
+            cursor: not-allowed;
+        }
+
+        .history-foot {
+            gap: 8px;
+        }
+
+        .history-foot .deck-count {
+            margin-bottom: 0;
         }
 
         .empty-state {
@@ -535,6 +659,53 @@
 
         .modal-btn:active {
             transform: scale(0.98);
+        }
+
+        /* An on/off switch (the Enabled field in an exercise's Settings
+           form). The checkbox stays in the DOM, invisible, so it keeps its
+           own focus and label behavior; only the track is painted. */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 22px;
+            flex: none;
+        }
+
+        .switch input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .switch-track {
+            position: absolute;
+            inset: 0;
+            background: #2a2a3a;
+            border-radius: 11px;
+            transition: background 0.2s;
+        }
+
+        .switch-track::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #8a8aa0;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        .switch input:checked + .switch-track {
+            background: var(--accent);
+        }
+
+        .switch input:checked + .switch-track::after {
+            transform: translateX(18px);
+            background: #e8e8f4;
         }
 
         .modal-btn.primary {
@@ -1397,6 +1568,17 @@
             margin-bottom: 6px;
         }
 
+        /* The user's hint under the name: small and grey, one line. Meant to be
+           glanced at, not read. */
+        .card-open-hint {
+            margin: -2px 0 6px;
+            font-size: 12px;
+            color: #5c5c74;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .logged-chip {
             padding: 3px 9px;
             border-radius: 999px;
@@ -1750,6 +1932,7 @@
            scaled into illegibility. */
         .kb-open .breakdown,
         .kb-open .card-last,
+        .kb-open .card-open-hint,
         .kb-open .hero-tag {
             display: none;
         }

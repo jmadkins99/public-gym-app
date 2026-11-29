@@ -170,6 +170,14 @@
         // device is one he removed). Anything he added himself goes on the end
         // of the last day, matched by identity, so two with the same name both
         // survive.
+        // Is this saved config Jessi's? The same test migrateJessiSplit opens
+        // with: his numeric `splitRevision` stamp, and no other client's
+        // coachPreset. Never the config's shape. Gates the cable stack switch.
+        function isJessiConfig(config) {
+            if (!config || typeof config.splitRevision !== 'number') return false;
+            return !config.coachPreset || config.coachPreset === 'jessi';
+        }
+
         function migrateJessiSplit(config, workoutHistory, schedule) {
             if (!config || config.version !== 2 || !config.days) return null;
             if (config.coachPreset && config.coachPreset !== 'jessi') return null;
@@ -295,14 +303,8 @@
         // isJessiConfig, the same mark migrateJessiSplit uses; Ian's weekday
         // map and day pills share the code around it and must not change.
 
-        // Is this saved config his? A numeric `splitRevision` whose
-        // `coachPreset` stamp, if any, is his. Never the config's shape:
-        // other clients share its categories, day names and day count.
-        function isJessiConfig(config) {
-            if (!config || config.version !== 2 || !config.days) return false;
-            if (config.coachPreset && config.coachPreset !== 'jessi') return false;
-            return typeof config.splitRevision === 'number';
-        }
+        // isJessiConfig (above) is the gate: a numeric `splitRevision` whose
+        // `coachPreset` stamp, if any, is his. Never the config's shape.
 
         // Which of his two Days a stored session was on: 1 (Anterior), 2
         // (Posterior), or null for anything else (a Full Body session, a

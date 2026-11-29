@@ -50,6 +50,7 @@
             if (previousReps >= maxReps) {
                 return {
                     type: 'strength',
+                    weight: previousExercise.weight,
                     message: 'Strength Gains Detected - Weight Increase Recommended',
                     borderColor: '#4CAF50',
                     textColor: '#4CAF50'
@@ -60,6 +61,7 @@
             if (previousReps < minReps) {
                 return {
                     type: 'technique',
+                    weight: previousExercise.weight,
                     message: 'Technique Opportunity Detected - Weight Decrease Recommended',
                     borderColor: '#ff9500',
                     textColor: '#ff9500'
@@ -108,9 +110,16 @@
             if (previousReps < previousExercise.maxReps) return null;
 
             const lastWeight = parseFloat(previousExercise.weight);
-            const increment = getWeightIncrement(exerciseConfig);
+            let increment = getWeightIncrement(exerciseConfig);
+            let weight = lastWeight + increment;
+            if (resolveCableStack(exerciseConfig)) {
+                weight = snapToCableStack(weight);
+                // Topped out: nothing heavier to make, so carry forward like a 0 increment.
+                if (weight <= lastWeight) return null;
+                increment = weight - lastWeight;   // the real jump, which the snap can widen
+            }
             return {
-                weight: (lastWeight + increment).toString(),
+                weight: weight.toString(),
                 lastWeight: previousExercise.weight,
                 lastReps: previousExercise.reps,
                 increment
@@ -223,6 +232,7 @@
         // min) falls back to the client's repsDropdown (Jessi and Ian), or to
         // free typing for everyone else.
         function getRepsDropdownRange(exercise, repsDropdown) {
+            if (usesTypedReps(exercise)) return null;
             const minReps = Number(exercise && exercise.minReps);
             const maxReps = Number(exercise && exercise.maxReps);
             if (Number.isInteger(minReps) && Number.isInteger(maxReps) && minReps >= 2 && minReps <= maxReps) {
@@ -251,6 +261,8 @@
         // keeps the client's dropdown bottom, the only floor that existed then.
         function isFailedSet(entry) {
             if (!entry) return false;
+            // Typed reps (increment 0) have no range, so no bottom to hit.
+            if (entry.repsFloor === null) return false;
             const floor = Number.isInteger(entry.repsFloor) ? entry.repsFloor : prRepFloor;
             if (floor === null) return false;
             const reps = parsePositiveInt(entry.reps);
@@ -545,9 +557,15 @@
             const previousEx = previousWorkout.exercises.find(e => e.id === exerciseId);
             if (!previousEx) return null;
             if (previousEx.reps && parseInt(previousEx.reps) >= (previousEx.maxReps || ADV_MAX_REPS) && previousEx.weight) {
-                const increment = getWeightIncrement(exerciseConfig);
+                let increment = getWeightIncrement(exerciseConfig);
+                let weight = parseFloat(previousEx.weight) + increment;
+                if (resolveCableStack(exerciseConfig)) {
+                    weight = snapToCableStack(weight);
+                    if (weight <= parseFloat(previousEx.weight)) return null;
+                    increment = weight - parseFloat(previousEx.weight);
+                }
                 return {
-                    weight: (parseFloat(previousEx.weight) + increment).toString(),
+                    weight: weight.toString(),
                     lastWeight: previousEx.weight,
                     lastReps: previousEx.reps,
                     increment

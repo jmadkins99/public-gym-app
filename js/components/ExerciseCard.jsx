@@ -128,9 +128,12 @@
 
             // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
             const noBump = isNoBump(exercise);
-            const prRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
+            const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
                 ? getPRTrackingRecommendation(exercise.id, workoutHistory)
                 : null;
+            // A cable stack exercise already at the top has no heavier weight to recommend.
+            const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
+                && isAtCableTop(exercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
@@ -140,7 +143,9 @@
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
             const minimalistPR = showMinimalistPR ? getMinimalistPR(exercise, workoutHistory) : null;
-            const minimalistStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            // Sitting at the cable stack's top is the ceiling, not a plateau.
+            const minimalistStagnation = rawStagnation && isAtCableTop(exercise, rawStagnation.weight) ? null : rawStagnation;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
@@ -654,7 +659,10 @@
 
             // What the hero shows as the rep target: whatever the field below it
             // is actually going to log, so the two can never disagree.
-            const heroReps = data.reps !== undefined ? data.reps
+            const typedReps = usesTypedReps(exercise);
+            const typedRepsValue = data.reps !== undefined ? data.reps : (previous?.reps || '');
+            const heroReps = typedReps ? typedRepsValue
+                : data.reps !== undefined ? data.reps
                 : (repsDropdownOptions ? repsDropdownDefault : (placeholderReps || ''));
 
             return (
@@ -671,6 +679,10 @@
                             <div className="streak-badge" data-streak={prStreak}>🔥 {prStreak}</div>
                         ) : null}
                     </div>
+                    {/* The user's own note for this exercise (Settings). Open
+                        face only; nothing renders when there is no hint. */}
+                    {exercise.hint && exercise.hint.trim()
+                        ? <div className="card-open-hint">{exercise.hint}</div> : null}
 
                     <div className="card-body" ref={fitBox}>
                       <div className="card-fit" ref={fitInner} style={{ transform: 'scale(' + fit + ')' }}>
@@ -708,7 +720,19 @@
                             </div>
                             <div className="input-group">
                                 <label className="input-label">Reps</label>
-                                {repsDropdownOptions ? (
+                                {typedReps ? (
+                                    <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        min="1"
+                                        step="1"
+                                        data-field="reps"
+                                        className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
+                                        value={typedRepsValue}
+                                        onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
+                                        disabled={isLogged}
+                                    />
+                                ) : repsDropdownOptions ? (
                                     <select
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         data-field="reps"
