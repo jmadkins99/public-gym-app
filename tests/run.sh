@@ -56,6 +56,21 @@ if [ -n "$SHARD" ]; then
     fi
 fi
 
+# Refuse to run when two case files share a number. Parallel branches can each
+# pick "the next free number" and collide only at the merge (spec #16 merged
+# two case 139s). This checks the whole cases folder, before any selection, so
+# every mode refuses: filtered, sharded, --affected and TEST_CASES.
+DUPES="$(for f in cases/*.js; do
+             b="$(basename "$f")"; n="${b%%[!0-9]*}"
+             [ -n "$n" ] && echo "$((10#$n)) $b"
+         done | sort -k1,1n -k2 | awk '{c[$1]++; f[$1]=f[$1] "\n  cases/" $2}
+             END {for (k in c) if (c[k] > 1) printf "Case number %s is used by %d files:%s\n", k, c[k], f[k]}')"
+if [ -n "$DUPES" ]; then
+    echo "Duplicate case numbers; renumber one file in each group:"
+    printf '%b\n' "$DUPES"
+    exit 1
+fi
+
 # Every case is run with lib/coverage.js preloaded, which records the repo
 # files it reads into .coverage/<case>.json. That is the map --affected
 # selects from; it is rebuilt here on every run and never edited by hand.

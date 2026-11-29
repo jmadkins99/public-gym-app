@@ -35,6 +35,9 @@ yet. It is the everyday check before a commit.
 
 First run installs the dependencies into `tests/node_modules`.
 
+Fresh checkout or worktree: `npm install --no-package-lock` in `tests/`. The
+lockfile is ignored, so `npm ci` fails there.
+
 **Waiting.** Cases wait for conditions, not clocks — `waitForApp`,
 `waitForStorageKey` and `waitFor` in `lib/browser.js`. When you add a case,
 wait for the thing you actually need and give `waitFor` a label, because that
@@ -109,7 +112,11 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 ## How to add a new test
 
 1. Create `cases/NNN-public-app-something-meaningful.js`, using an existing
-   case as a template.
+   case as a template. Pick a number no file in `cases/` uses: `run.sh`
+   refuses to start, in every mode (filtered, `TEST_SHARD`, `--affected`,
+   `TEST_CASES`), when two files share a number, and lists each file
+   involved. Parallel branches can pick the same "next free" number, so
+   expect this on a merge, and renumber one of them.
 2. Write the `// What this test covers` header first: the invariant, and the
    mutation that proves the test real.
 3. Build the minimum state with `lib/state.js` (`seedPublicApp`,
