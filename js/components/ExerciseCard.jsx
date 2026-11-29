@@ -127,7 +127,8 @@
             );
 
             // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
-            const prRecommendation = prTracking && !isLogged && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
+            const noBump = isNoBump(exercise);
+            const prRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
                 ? getPRTrackingRecommendation(exercise.id, workoutHistory)
                 : null;
 
@@ -139,7 +140,7 @@
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
             const minimalistPR = showMinimalistPR ? getMinimalistPR(exercise, workoutHistory) : null;
-            const minimalistStagnation = showMinimalistPR && !minimalistPR ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
+            const minimalistStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
@@ -511,6 +512,7 @@
                     if (previous?.reps) return String(parseInt(previous.reps) + 1);
                     return '';
                 }
+                if (noBump && previous?.reps) return String(previous.reps);
                 if (minimalistPrTracking && previous?.reps) {
                     return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
                         ? (exercise.minReps || 0).toString()
