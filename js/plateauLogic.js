@@ -76,6 +76,21 @@
         // session hit maxReps, plus a "Plateau detected" flag after six
         // identical sessions. No downweight.
 
+        // The weight one PR bump above `lastWeight` and the real jump to it, or
+        // null when a cable stack exercise has nothing heavier to make. The
+        // snap onto the stack can widen the step, so the jump is re-measured.
+        // Both PR paths (minimalist and advanced) call this.
+        function nextBumpWeight(exerciseConfig, lastWeight) {
+            let increment = getWeightIncrement(exerciseConfig);
+            let weight = lastWeight + increment;
+            if (resolveCableStack(exerciseConfig)) {
+                weight = snapToCableStack(weight);
+                if (weight <= lastWeight) return null;
+                increment = weight - lastWeight;
+            }
+            return { weight, increment };
+        }
+
         // Takes the exercise rather than its id so the step can read the
         // client's saved `increment` (see resolveIncrement in plateConfig.js).
         function getMinimalistPR(exerciseConfig, workoutHistory) {
@@ -110,19 +125,14 @@
             if (previousReps < previousExercise.maxReps) return null;
 
             const lastWeight = parseFloat(previousExercise.weight);
-            let increment = getWeightIncrement(exerciseConfig);
-            let weight = lastWeight + increment;
-            if (resolveCableStack(exerciseConfig)) {
-                weight = snapToCableStack(weight);
-                // Topped out: nothing heavier to make, so carry forward like a 0 increment.
-                if (weight <= lastWeight) return null;
-                increment = weight - lastWeight;   // the real jump, which the snap can widen
-            }
+            // Topped out on the cable stack: nothing heavier, so carry forward.
+            const bump = nextBumpWeight(exerciseConfig, lastWeight);
+            if (!bump) return null;
             return {
-                weight: weight.toString(),
+                weight: bump.weight.toString(),
                 lastWeight: previousExercise.weight,
                 lastReps: previousExercise.reps,
-                increment
+                increment: bump.increment
             };
         }
 
@@ -550,13 +560,10 @@
             const previousEx = previousWorkout.exercises.find(e => e.id === exerciseId);
             if (!previousEx) return null;
             if (previousEx.reps && parseInt(previousEx.reps) >= (previousEx.maxReps || ADV_MAX_REPS) && previousEx.weight) {
-                let increment = getWeightIncrement(exerciseConfig);
-                let weight = parseFloat(previousEx.weight) + increment;
-                if (resolveCableStack(exerciseConfig)) {
-                    weight = snapToCableStack(weight);
-                    if (weight <= parseFloat(previousEx.weight)) return null;
-                    increment = weight - parseFloat(previousEx.weight);
-                }
+                const lastWeight = parseFloat(previousEx.weight);
+                const bump = nextBumpWeight(exerciseConfig, lastWeight);
+                if (!bump) return null;
+                const { weight, increment } = bump;
                 return {
                     weight: weight.toString(),
                     lastWeight: previousEx.weight,

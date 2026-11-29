@@ -46,7 +46,7 @@
                              workoutHistory, expandedWeightBreakdown, openWeightBreakdown,
                              closeWeightBreakdown, currentDay, setCurrentDay,
                              totalWorkoutDays, hideDayPills, getDayName, prTracking, advancedPrTracking,
-                             minimalistPrTracking, repsDropdown, fieldErrors, foregroundAt,
+                             minimalistPrTracking, isJessi, repsDropdown, fieldErrors, foregroundAt,
                              deckIndex, setDeckIndex, onEditExercise }) {
             const exercises = getCurrentExercises();
             // One slot past the last exercise is the finish card.
@@ -292,6 +292,7 @@
                                 prTracking={prTracking}
                                 advancedPrTracking={advancedPrTracking}
                                 minimalistPrTracking={minimalistPrTracking}
+                                isJessi={isJessi}
                                 repsDropdown={repsDropdown}
                                 workoutHistory={workoutHistory}
                                 handleInputChange={handleInputChange}

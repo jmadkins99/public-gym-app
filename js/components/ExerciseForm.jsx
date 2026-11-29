@@ -51,7 +51,9 @@
                         // switch is hidden).
                         ...(showCableStack && tempLoadType === 'pin' && Number(tempIncrement) !== 0
                             && tempCableStack !== (exercise.cableStack === true)
-                            ? { cableStack: tempCableStack } : {}),
+                            // Switched off drops the field (true or absent, never
+                            // false): undefined is dropped when the config is saved.
+                            ? { cableStack: tempCableStack || undefined } : {}),
                         // Blank or whitespace means no hint: undefined drops
                         // the field when the config is serialized.
                         ...(tempHint.trim() !== (exercise.hint || '') ? { hint: tempHint.trim() || undefined } : {})

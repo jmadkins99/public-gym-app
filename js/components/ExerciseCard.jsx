@@ -15,6 +15,7 @@
                                 prTracking,
                                 advancedPrTracking,
                                 minimalistPrTracking,
+                                isJessi,
                                 repsDropdown,
                                 workoutHistory,
                                 handleInputChange,
@@ -125,13 +126,16 @@
             );
 
             // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
+            // The cable stack sits behind the Jessi gate, so every PR helper
+            // below sees the exercise without a stray cableStack flag elsewhere.
+            const prExercise = gateCableStack(exercise, isJessi);
             const noBump = isNoBump(exercise);
             const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
                 ? getPRTrackingRecommendation(exercise.id, workoutHistory)
                 : null;
             // A cable stack exercise already at the top has no heavier weight to recommend.
             const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
-                && isAtCableTop(exercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
+                && isAtCableTop(prExercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
@@ -140,22 +144,25 @@
 
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
-            const minimalistPR = showMinimalistPR ? getMinimalistPR(exercise, workoutHistory) : null;
+            const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
             const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
             // Sitting at the cable stack's top is the ceiling, not a plateau.
-            const minimalistStagnation = rawStagnation && isAtCableTop(exercise, rawStagnation.weight) ? null : rawStagnation;
+            const minimalistStagnation = rawStagnation && isAtCableTop(prExercise, rawStagnation.weight) ? null : rawStagnation;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
             const prStreak = minimalistPrTracking && isStandardOrBw ? getPRStreak(exercise.id, workoutHistory) : null;
-            const showPlateauBuster = showAdvancedPR ? isPlateauBuster(exercise.id, workoutHistory) : false;
+            // Increment 0 and the cable stack's top have nothing to bump to, so
+            // neither a banner nor a decrement: same limits as the minimalist path.
+            const atPrLimit = noBump || (previous && isAtCableTop(prExercise, previous.weight));
+            const showPlateauBuster = showAdvancedPR && !atPrLimit ? isPlateauBuster(exercise.id, workoutHistory) : false;
             const advPrWeightRecovery = showAdvancedPR ? getPRWeightRecovery(exercise.id, workoutHistory) : null;
             const advFailedRetry = showAdvancedPR && !advPrWeightRecovery
                 ? getFailedPlateauBusterRetry(exercise.id, workoutHistory) : null;
             const advAutoRegulation = showAdvancedPR && !advPrWeightRecovery && !advFailedRetry && exercise.type !== 'bodyweight'
-                ? getPRAutoRegulation(exercise, workoutHistory) : null;
+                ? getPRAutoRegulation(prExercise, workoutHistory) : null;
             const advPlateauDecrement = showAdvancedPR && showPlateauBuster && !advPrWeightRecovery && exercise.type !== 'bodyweight'
-                ? getPlateauBusterDecrement(exercise, workoutHistory) : null;
+                ? getPlateauBusterDecrement(prExercise, workoutHistory) : null;
 
             if (exercise.type === 'assault-bike') {
                 const isPROpportunity = previous && previous.rounds;

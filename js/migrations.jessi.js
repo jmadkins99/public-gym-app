@@ -106,8 +106,9 @@
         const jessiNorm = (s) => String(s || '').toLowerCase().trim();
 
         // A fresh entry for a program movement. Every explicit table value is
-        // kept, a 0 or a false included, so a table row can say "no PR bump" or
-        // "not on the cable stack" and have it stick.
+        // kept, a 0 included, so a table row can say "no PR bump" and have it
+        // stick. `cableStack` is true or absent, never false: a table row of
+        // false just leaves the field off.
         function newJessiEntry(m) {
             return {
                 id: m.id,
@@ -119,7 +120,7 @@
                 ...(m.startingWeight !== undefined ? { startingWeight: m.startingWeight } : {}),
                 ...(m.loadType !== undefined ? { loadType: m.loadType } : {}),
                 ...(m.increment !== undefined ? { increment: m.increment } : {}),
-                ...(m.cableStack !== undefined ? { cableStack: m.cableStack } : {}),
+                ...(m.cableStack === true ? { cableStack: true } : {}),
                 ...(m.hint !== undefined ? { hint: m.hint } : {}),
                 order: 0,
             };
@@ -143,7 +144,7 @@
         //
         // A crossing from below JESSI_CLEAN_SLATE_REVISION replaces his days
         // with the table: nothing old is kept, nothing extra is added. It also
-        // closes (submitted: true) every session still open in history, so the
+        // closes (submitted: true) today's open sessions in history, so the
         // new Anterior day never logs into an unsubmitted Full Body session
         // from today (same date, Day 1, other ids). The rows stay as logged.
         //
@@ -164,8 +165,7 @@
 
         function migrateJessiSplit(config, workoutHistory, schedule) {
             if (!config || config.version !== 2 || !config.days) return null;
-            if (config.coachPreset && config.coachPreset !== 'jessi') return null;
-            if (typeof config.splitRevision !== 'number') return null;
+            if (!isJessiConfig(config)) return null;
             if (config.splitRevision >= JESSI_SPLIT_REVISION) return null;
 
             const dayCount = JESSI_PROGRAM.length;
@@ -223,8 +223,11 @@
                 && schedule.totalWorkoutDays === dayCount
                 && schedule.workoutDays.every(d => d.workoutDayNumber >= 1 && d.workoutDayNumber <= dayCount);
 
-            const anyOpen = cleanSlate && Array.isArray(workoutHistory)
-                && workoutHistory.some(w => w && !w.submitted);
+            // Only today's open sessions can collide with the new day (same
+            // date, so they are the ones getJessiLockedDay would pick up).
+            const today = new Date().toDateString();
+            const collides = (w) => !!w && !w.submitted && new Date(w.date).toDateString() === today;
+            const anyOpen = cleanSlate && Array.isArray(workoutHistory) && workoutHistory.some(collides);
 
             return {
                 config: {
@@ -241,7 +244,7 @@
                     scheduleIsExplicit: true,
                 },
                 history: anyOpen
-                    ? workoutHistory.map(w => (w && !w.submitted ? { ...w, submitted: true } : w))
+                    ? workoutHistory.map(w => (collides(w) ? { ...w, submitted: true } : w))
                     : null,
             };
         }
@@ -273,7 +276,7 @@
                         maxReps: 8,
                         ...(m.loadType !== undefined ? { loadType: m.loadType } : {}),
                         ...(m.increment !== undefined ? { increment: m.increment } : {}),
-                        ...(m.cableStack !== undefined ? { cableStack: m.cableStack } : {}),
+                        ...(m.cableStack === true ? { cableStack: true } : {}),
                         ...(m.hint !== undefined ? { hint: m.hint } : {}),
                     })),
                 }])),
@@ -319,14 +322,15 @@
         }
 
         // The Day he opens on: today's open session's Day, else the opposite of
-        // his most recent Anterior/Posterior session, else Anterior.
+        // his most recent session when that was Anterior, else Anterior.
         function getJessiDefaultDay(history, exercisesByDay, date = new Date()) {
             const locked = getJessiLockedDay(history, exercisesByDay, date);
             if (locked) return locked;
+            // His most recent session first, then what it was: a Full Body (or
+            // any other) session as the latest means Anterior.
             let latest = null;
             for (const w of history) {
-                const day = jessiSessionDay(w, exercisesByDay);
-                if (day && (!latest || new Date(w.date) > new Date(latest.date))) latest = { date: w.date, day };
+                if (!latest || new Date(w.date) > new Date(latest.date)) latest = w;
             }
-            return latest && latest.day === 1 ? 2 : 1;
+            return latest && jessiSessionDay(latest, exercisesByDay) === 1 ? 2 : 1;
         }
