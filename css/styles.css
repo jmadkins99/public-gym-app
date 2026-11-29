@@ -537,6 +537,53 @@
             transform: scale(0.98);
         }
 
+        /* An on/off switch (the Enabled field in an exercise's Settings
+           form). The checkbox stays in the DOM, invisible, so it keeps its
+           own focus and label behavior; only the track is painted. */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 22px;
+            flex: none;
+        }
+
+        .switch input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .switch-track {
+            position: absolute;
+            inset: 0;
+            background: #2a2a3a;
+            border-radius: 11px;
+            transition: background 0.2s;
+        }
+
+        .switch-track::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #8a8aa0;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        .switch input:checked + .switch-track {
+            background: var(--accent);
+        }
+
+        .switch input:checked + .switch-track::after {
+            transform: translateX(18px);
+            background: #e8e8f4;
+        }
+
         .modal-btn.primary {
             background: var(--accent);
             border-color: var(--accent);

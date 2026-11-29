@@ -149,14 +149,17 @@
             const restoreOpenCard = (days, history) => {
                 const today = new Date().toDateString();
                 for (const id of Object.keys(exerciseStartTimes)) {
-                    const dayNum = Object.keys(days).find(d => (days[d] || []).some(ex => ex.id === id));
+                    // A switched-off movement is not on the deck, so there is
+                    // no card to put back open.
+                    const dayNum = Object.keys(days).find(d => (days[d] || []).some(ex => ex.id === id && ex.enabled !== false));
                     if (dayNum === undefined) continue;
                     const record = history.find(w => new Date(w.date).toDateString() === today
                         && String(w.day) === String(dayNum) && !w.submitted);
                     const row = record && record.exercises.find(e => e.id === id);
                     if (row && hasLoggedData(row)) continue;
 
-                    const roster = [...days[dayNum]].sort((a, b) => a.order - b.order);
+                    const roster = days[dayNum].filter(ex => ex.enabled !== false)
+                        .sort((a, b) => a.order - b.order);
                     restoredDay.current = Number(dayNum);
                     setCurrentDay(Number(dayNum));
                     setDeckIndex(roster.findIndex(ex => ex.id === id));
@@ -565,8 +568,13 @@
                 }
             }, [workoutHistory, currentDay]);
 
+            // The deck's roster: the day's exercises minus any switched off in
+            // Settings (`enabled` absent means on). Everything that counts or
+            // creates cards reads this: the deck, "X of N", new sessions and
+            // Day Breakdown. Settings reads exercisesByDay, so a disabled
+            // exercise keeps its row there.
             const getCurrentExercises = () => {
-                return exercisesByDay[currentDay] || [];
+                return (exercisesByDay[currentDay] || []).filter(ex => ex.enabled !== false);
             };
 
             const getTodayWorkout = () => {
