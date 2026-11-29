@@ -88,10 +88,6 @@
                 }
             });
 
-            // The history entry whose stopwatch was tapped. Distinct from
-            // showDayBreakdown, which only ever finds TODAY's workout.
-            const [timingWorkout, setTimingWorkout] = useState(null);
-
             // Opening a Weight Breakdown is what starts a movement's clock, so
             // it is one-way: there is no Hide arm, and re-pressing the button on
             // the card already open does nothing. A toggle would make "which tap
@@ -171,7 +167,10 @@
             const [showDayBreakdown, setShowDayBreakdown] = useState(false);
             const [showEditWorkout, setShowEditWorkout] = useState(false);
             const [editingWorkout, setEditingWorkout] = useState(null);
-            const [viewingWeek, setViewingWeek] = useState(1);
+            // The History card on screen, as a YYYY-MM-DD date key. The
+            // History tab puts it back on the newest session's date; see
+            // HistoryDeck.
+            const [viewingDate, setViewingDate] = useState(() => historyDateKey(new Date()));
             const [showWizard, setShowWizard] = useState(false);
             const [fieldErrors, setFieldErrors] = useState({});
             const [hydrated, setHydrated] = useState(false);
@@ -455,9 +454,6 @@
                         setWorkoutHistory(migratedHistory);
                         window.repo.saveHistory(migratedHistory);
                     }
-
-                    // Set viewing week to current week
-                    setViewingWeek(currentWeek);
 
                     // Mark migration as complete
                     hasMigratedWeeks.current = true;
@@ -1383,14 +1379,6 @@
                         />
                     )}
 
-                    {timingWorkout && (
-                        <TimeDetailsModal
-                            workout={timingWorkout}
-                            foregroundAt={lastForegroundAt}
-                            onClose={() => setTimingWorkout(null)}
-                        />
-                    )}
-
                     {showEditWorkout && editingWorkout && (
                         <EditWorkoutModal
                             workout={editingWorkout}
@@ -1441,17 +1429,15 @@
                             setDeckIndex={setDeckIndex}
                             foregroundAt={lastForegroundAt}
                         />}
-                        {currentView === 'weekly' && <WeeklyView
+                        {currentView === 'weekly' && <HistoryDeck
                             workoutHistory={workoutHistory}
-                            viewingWeek={viewingWeek}
-                            setViewingWeek={setViewingWeek}
-                            currentWeek={currentWeek}
+                            viewingDate={viewingDate}
+                            setViewingDate={setViewingDate}
                             exercisesByDay={exercisesByDay}
                             onEditWorkout={(workout) => {
                                 setEditingWorkout(workout);
                                 setShowEditWorkout(true);
                             }}
-                            onViewTiming={setTimingWorkout}
                             foregroundAt={lastForegroundAt}
                         />}
                     </div>
@@ -1468,7 +1454,11 @@
                         </button>
                         <button
                             className={`bottom-nav-btn ${currentView === 'weekly' ? 'active' : ''}`}
-                            onClick={() => { setCurrentView('weekly'); setViewingWeek(currentWeek); window.scrollTo(0, 0); }}
+                            onClick={() => {
+                                setCurrentView('weekly');
+                                setViewingDate(historyOpeningDateKey(workoutHistory, new Date()));
+                                window.scrollTo(0, 0);
+                            }}
                         >
                             <span className="bottom-nav-icon">≡</span>
                             History

@@ -18,7 +18,7 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { ACTIVE, bottomNav, deckIndex, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
+const { ACTIVE, HISTORY_ACTIVE, bottomNav, deckIndex, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
 
 const NS = 'gym-local:';
@@ -98,8 +98,8 @@ async function enterStandardSet(page, exerciseId, weight, reps) {
 
 // The newest History entry's rows, in render order.
 async function readHistoryRows(page) {
-    return page.evaluate(() => {
-        const firstWorkout = document.querySelector('.history-item');
+    return page.evaluate((sel) => {
+        const firstWorkout = document.querySelector(sel + ' .history-item');
         if (!firstWorkout) return [];
         return Array.from(firstWorkout.querySelectorAll('.history-exercise'))
             .map(row => {
@@ -111,7 +111,7 @@ async function readHistoryRows(page) {
                     badgeBorder: badge ? getComputedStyle(badge).borderTopColor : null,
                 };
             });
-    });
+    }, HISTORY_ACTIVE);
 }
 
 // The "Exercise logged!" toast: gold, glowing and shimmering on a PR log only.

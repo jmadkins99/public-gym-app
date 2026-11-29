@@ -26,7 +26,7 @@
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
-const { readDeckCard, bottomNav } = require('../lib/deck');
+const { readDeckCard, bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
 const { setNow, daysAgo } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
@@ -128,15 +128,15 @@ const readStore = (page) => page.evaluate((ns) => ({
 }), NS);
 
 // The newest History entry's rows.
-const readHistoryRows = (page) => page.evaluate(() => {
-    const item = document.querySelector('.history-item');
+const readHistoryRows = (page) => page.evaluate((sel) => {
+    const item = document.querySelector(sel + ' .history-item');
     if (!item) return null;
     return Array.from(item.querySelectorAll('.history-exercise')).map(row => ({
         name: row.querySelector('.history-exercise-name').textContent.trim(),
         data: row.querySelector('.history-exercise-data').textContent.trim(),
         badge: row.querySelector('[data-pr-badge]') ? row.querySelector('[data-pr-badge]').textContent.trim() : null,
     }));
-});
+}, HISTORY_ACTIVE);
 
 async function checkRepairedScreens(page, label) {
     await bottomNav(page, 'History');
@@ -147,11 +147,9 @@ async function checkRepairedScreens(page, label) {
         { name: 'Seated Row', data: 'NA', badge: null },
     ], label + ': History lists the Day\'s roster with the repaired weights and the PR badge');
 
-    await page.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll('.history-item button'))
-            .find(b => b.textContent.indexOf('✏️') !== -1);
-        btn.click();
-    });
+    await page.evaluate((sel) => {
+        document.querySelector(sel + ' .history-item button[aria-label="Edit workout"]').click();
+    }, HISTORY_ACTIVE);
     await waitFor(page, 'the Edit Workout modal', () => Array.from(document.querySelectorAll('.modal-title'))
         .some(t => t.textContent.trim().startsWith('Edit Workout')));
     const title = await page.evaluate(() =>
