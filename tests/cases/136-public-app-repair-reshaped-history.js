@@ -19,9 +19,13 @@
 //   5. History with nothing to repair is never written on load.
 //   6. The repair itself, called directly: identity for current rows, added
 //      fields only for reshaped ones, and idempotent.
+//
+// Mutation check: with repairReshapedHistory's call on load removed, part 1
+// fails on its first assertion; with createDefaultSchedule's guard removed,
+// part 3 fails.
 
 const { start } = require('../lib/server');
-const { launch, attachConsole, waitForApp } = require('../lib/browser');
+const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { readDeckCard, bottomNav } = require('../lib/deck');
 const { setNow, daysAgo } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
@@ -136,7 +140,7 @@ const readHistoryRows = (page) => page.evaluate(() => {
 
 async function checkRepairedScreens(page, label) {
     await bottomNav(page, 'History');
-    await page.waitForSelector('.history-item', { timeout: 8000 });
+    await waitFor(page, 'a History entry', () => !!document.querySelector('.history-item'));
     const rows = await readHistoryRows(page);
     eq(rows, [
         { name: 'Lat Pulldown', data: '110lbs × 8', badge: '🔥 PR' },
@@ -148,7 +152,8 @@ async function checkRepairedScreens(page, label) {
             .find(b => b.textContent.indexOf('✏️') !== -1);
         btn.click();
     });
-    await page.waitForSelector('.modal-title', { timeout: 5000 });
+    await waitFor(page, 'the Edit Workout modal', () => Array.from(document.querySelectorAll('.modal-title'))
+        .some(t => t.textContent.trim().startsWith('Edit Workout')));
     const title = await page.evaluate(() =>
         Array.from(document.querySelectorAll('.modal-title')).map(t => t.textContent.trim())
             .find(t => t.startsWith('Edit Workout')));
@@ -158,7 +163,7 @@ async function checkRepairedScreens(page, label) {
             .find(b => b.textContent.trim() === 'Cancel');
         if (btn) btn.click();
     });
-    await new Promise(r => setTimeout(r, 200));
+    await waitFor(page, 'the modal to close', () => !document.querySelector('.modal-overlay'));
 
     await bottomNav(page, 'Workout');
     const card = await readDeckCard(page, 'Lat Pulldown');
@@ -218,7 +223,7 @@ async function checkRepairedScreens(page, label) {
         await freshLoad(page, url, { ...seedNamespaced,
             args: [NS, config(), [], schedule(), true] });
         await page.evaluate(() => document.querySelector('.settings-btn').click());
-        await page.waitForSelector('input[type="file"]', { timeout: 5000 });
+        await waitFor(page, 'the Settings file input', () => !!document.querySelector('input[type="file"]'));
         await page.evaluate((backup) => {
             const input = document.querySelector('input[type="file"]');
             const dt = new DataTransfer();
@@ -226,10 +231,10 @@ async function checkRepairedScreens(page, label) {
             input.files = dt.files;
             input.dispatchEvent(new Event('change', { bubbles: true }));
         }, { workoutHistory: reshapedHistory(), schedule: schedule(), exerciseConfig: config() });
-        await page.waitForFunction((ns) => {
+        await waitFor(page, 'the imported history to be saved', (ns) => {
             const h = JSON.parse(localStorage.getItem(ns + 'gymWorkoutHistory') || '[]');
             return h.length === 2;
-        }, { timeout: 5000 }, NS);
+        }, NS);
         const imported = JSON.parse((await readStore(page)).history);
         eq(imported.map(w => [w.day, w.exercises[0].weight]), [[2, '110'], [2, '100']],
             '2: imported reshaped rows are saved repaired');
@@ -238,7 +243,7 @@ async function checkRepairedScreens(page, label) {
                 .find(b => b.textContent.trim() === 'Close');
             if (btn) btn.click();
         });
-        await new Promise(r => setTimeout(r, 200));
+        await waitFor(page, 'the modal to close', () => !document.querySelector('.modal-overlay'));
         await checkRepairedScreens(page, '2');
 
         // --- 3. Current rows, no gymSetupCompleted ---------------------------
@@ -271,6 +276,8 @@ async function checkRepairedScreens(page, label) {
         const seeded = (await readStore(page)).history;
         await page.reload({ waitUntil: 'networkidle0' });
         await waitForApp(page);
+        // Nothing to wait for: the absence of a write is the assertion, so
+        // give the load's effects a moment to have run.
         await new Promise(r => setTimeout(r, 500));
         eq(await page.evaluate(() => window.__historyWrites), 0,
             '5: a load with nothing to repair never writes history');

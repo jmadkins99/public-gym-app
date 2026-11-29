@@ -324,11 +324,17 @@
 
                 // Rows the retired migrateWorkoutHistory reshaped get their
                 // `day` and flat fields back. Saved only when a row changed,
-                // so a client with no such rows sees no write at all.
+                // so a client with no such rows sees no write at all. A failed
+                // save (a full localStorage) must not stop the app loading;
+                // the repair simply runs again next load.
                 const repairedHistory = repairReshapedHistory(savedHistory);
                 if (repairedHistory !== savedHistory) {
                     savedHistory = repairedHistory;
-                    repo.saveHistory(savedHistory);
+                    try {
+                        repo.saveHistory(savedHistory);
+                    } catch (e) {
+                        console.warn('[history repair] save failed, will retry next load:', e);
+                    }
                 }
 
                 // Load workout history
