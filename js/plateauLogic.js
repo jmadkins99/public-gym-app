@@ -223,6 +223,7 @@
         // min) falls back to the client's repsDropdown (Jessi and Ian), or to
         // free typing for everyone else.
         function getRepsDropdownRange(exercise, repsDropdown) {
+            if (usesTypedReps(exercise)) return null;
             const minReps = Number(exercise && exercise.minReps);
             const maxReps = Number(exercise && exercise.maxReps);
             if (Number.isInteger(minReps) && Number.isInteger(maxReps) && minReps >= 2 && minReps <= maxReps) {
@@ -251,6 +252,8 @@
         // keeps the client's dropdown bottom, the only floor that existed then.
         function isFailedSet(entry) {
             if (!entry) return false;
+            // Typed reps (increment 0) have no range, so no bottom to hit.
+            if (entry.repsFloor === null) return false;
             const floor = Number.isInteger(entry.repsFloor) ? entry.repsFloor : prRepFloor;
             if (floor === null) return false;
             const reps = parsePositiveInt(entry.reps);

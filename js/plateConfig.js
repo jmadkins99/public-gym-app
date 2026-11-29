@@ -130,6 +130,13 @@
             return resolveIncrement(exercise) === 0;
         }
 
+        // At increment 0 an exercise has no rep range: the card and History's
+        // edit show a typed whole-number box instead of the Reps dropdown, and
+        // the set is stamped repsFloor: null so isFailedSet never fails it.
+        function usesTypedReps(exercise) {
+            return isNoBump(exercise);
+        }
+
         function resolveIncrement(exercise) {
             const saved = exercise && exercise.increment;
             if (PR_INCREMENT_OPTIONS.includes(saved)) return saved;

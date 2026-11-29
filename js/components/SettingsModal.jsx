@@ -125,6 +125,10 @@
                                                                     }}
                                                                 />
                                                             </div>
+                                                            {/* 0 = typed reps, so there is no range to edit. The saved
+                                                                min and max stay in the form state and return on
+                                                                choosing another step. */}
+                                                            {Number(tempIncrement) !== 0 && (<>
                                                             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                                                 <span style={{ fontSize: '10px', color: 'var(--accent-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', textAlign: 'center' }}>Min Reps</span>
                                                                 <input
@@ -145,7 +149,7 @@
                                                                     }}
                                                                 />
                                                             </div>
-                                                            <span style={{ color: 'var(--accent-muted)', paddingTop: '20px' }}>-</span>
+                                                                                                                        <span style={{ color: 'var(--accent-muted)', paddingTop: '20px' }}>-</span>
                                                             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                                                 <span style={{ fontSize: '10px', color: 'var(--accent-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', textAlign: 'center' }}>Max Reps</span>
                                                                 <input
@@ -166,6 +170,7 @@
                                                                     }}
                                                                 />
                                                             </div>
+                                                            </>)}
                                                         </div>
                                                         {/* How this machine is loaded, which decides what the
                                                             Weight Breakdown shows. Sits under the same guard as

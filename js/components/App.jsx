@@ -730,7 +730,7 @@
                 // data.reps. No-op for the free-type input (no such <select>).
                 if (!data.reps) {
                     const card = document.querySelector(`[data-exercise-id="${exerciseId}"]`);
-                    const repsSelect = card && card.querySelector('select[data-field="reps"]');
+                    const repsSelect = card && card.querySelector('[data-field="reps"]');
                     if (repsSelect && repsSelect.value) {
                         data = { ...data, reps: repsSelect.value };
                     }
@@ -758,6 +758,9 @@
                         errors[`${exerciseId}-weight`] = true;
                     }
                     if (!data.reps || data.reps.toString().trim() === '') {
+                        errors[`${exerciseId}-reps`] = true;
+                    } else if (usesTypedReps(exercise) && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
+                        // A typed box takes a whole number of 1 or more.
                         errors[`${exerciseId}-reps`] = true;
                     }
 
@@ -881,7 +884,8 @@
                         reps: finalData.reps || '',
                         minReps: exercise.minReps,
                         maxReps: exercise.maxReps,
-                        ...(repsRange ? { repsFloor: repsRange.min } : {})
+                        ...(usesTypedReps(exercise) ? { repsFloor: null }
+                            : repsRange ? { repsFloor: repsRange.min } : {})
                     };
                 }
 

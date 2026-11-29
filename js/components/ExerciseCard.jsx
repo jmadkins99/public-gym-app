@@ -654,7 +654,10 @@
 
             // What the hero shows as the rep target: whatever the field below it
             // is actually going to log, so the two can never disagree.
-            const heroReps = data.reps !== undefined ? data.reps
+            const typedReps = usesTypedReps(exercise);
+            const typedRepsValue = data.reps !== undefined ? data.reps : (previous?.reps || '');
+            const heroReps = typedReps ? typedRepsValue
+                : data.reps !== undefined ? data.reps
                 : (repsDropdownOptions ? repsDropdownDefault : (placeholderReps || ''));
 
             return (
@@ -708,7 +711,19 @@
                             </div>
                             <div className="input-group">
                                 <label className="input-label">Reps</label>
-                                {repsDropdownOptions ? (
+                                {typedReps ? (
+                                    <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        min="1"
+                                        step="1"
+                                        data-field="reps"
+                                        className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
+                                        value={typedRepsValue}
+                                        onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
+                                        disabled={isLogged}
+                                    />
+                                ) : repsDropdownOptions ? (
                                     <select
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         data-field="reps"
