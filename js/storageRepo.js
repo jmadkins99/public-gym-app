@@ -63,6 +63,19 @@
             const settingsCol = userDoc.collection('settings');
 
             const lastSaved = new Map(); // entryId -> serialized entry
+            // The entryIds this page load has shown to the app or saved. A save
+            // deletes only these: if the load fell back to an older device
+            // copy (say the device was full), lastSaved still holds cloud
+            // workouts the app never saw, and leaving them out of a save
+            // doesn't mean the client deleted them. clearAll still wipes all.
+            const shownIds = new Set();
+            const showLoaded = (loaded) => {
+                shownIds.clear();
+                (loaded.workoutHistory || []).forEach((w) => {
+                    if (w && w.entryId) shownIds.add(w.entryId);
+                });
+                return loaded;
+            };
             let pendingWrites = 0;
 
             const sanitize = (obj) => JSON.parse(JSON.stringify(obj));
@@ -122,13 +135,14 @@
                 }).catch((e) => {
                     console.warn('[repo] Firestore load failed, using local mirror:', e);
                     return mirror.loadAll();
-                }),
+                }).then(showLoaded),
 
                 saveHistory: (history) => {
                     ensureEntryIds(history);
                     const seen = new Set();
                     history.forEach((w) => {
                         seen.add(w.entryId);
+                        shownIds.add(w.entryId);
                         const serialized = JSON.stringify(w);
                         if (lastSaved.get(w.entryId) !== serialized) {
                             lastSaved.set(w.entryId, serialized);
@@ -136,8 +150,9 @@
                         }
                     });
                     Array.from(lastSaved.keys()).forEach((entryId) => {
-                        if (!seen.has(entryId)) {
+                        if (!seen.has(entryId) && shownIds.has(entryId)) {
                             lastSaved.delete(entryId);
+                            shownIds.delete(entryId);
                             track(workoutsCol.doc(entryId).delete(), 'workout delete');
                         }
                     });
