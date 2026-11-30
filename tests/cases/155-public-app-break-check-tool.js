@@ -1,0 +1,204 @@
+// What this test covers
+// ----------------------
+// tests/tools/break-check.js runs one deliberate break check end to end and
+// refuses a break that did not apply (ticket #50). On ticket #45 a hand-made
+// break whose search pattern matched nothing left the app unbroken, the case
+// passed, and nothing said the break never applied.
+//
+// The tool is driven as a process, the way an agent runs it, against a
+// sandbox: a fixture "app file" (CRLF line endings, a BOM and a non-UTF-8
+// byte, so a lossy rewrite shows) and a fixture tests folder holding a copy
+// of the real run.sh and lib/coverage.js plus tiny fixture cases. Breaking a
+// real app file here would break whatever cases run beside this one.
+// Checks:
+//   1. Text that is not in the file is refused, and the file is unchanged.
+//   2. Text that is in the file twice is refused, and the file is unchanged.
+//   3. Text that only matches as a regex pattern is refused (matched literally).
+//   4. A case pattern that matches no case, or two, is refused.
+//   5. A break the case catches exits 0, prints the case's failure message,
+//      and the file is restored byte for byte.
+//   6. A break the case does not catch exits non-zero, says the case passed,
+//      and the file is restored byte for byte.
+//   7. An interrupt (SIGINT) mid-run restores the file before the tool exits.
+//      Skipped on Windows, where a process cannot be sent a catchable signal;
+//      CI runs on Linux.
+//   8. A hard kill mid-run leaves a backup beside the file, and the next run
+//      restores the file from it.
+//
+// To verify this test is real: in break-check.js, count only the first match
+// and check 2 fails; build the search as a RegExp and check 3 fails; write the
+// restore through a utf8 string and checks 5 and 6 fail; drop the SIGINT
+// handler and check 7 fails; skip writing the backup and check 8 fails.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const { eq, ok, contains } = require('../lib/assert');
+
+const TOOL = path.join(__dirname, '..', 'tools', 'break-check.js');
+const TESTS = path.join(__dirname, '..');
+
+// BOM, CRLF line endings, and a lone 0xff byte no utf8 round trip keeps.
+const ORIGINAL = Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from('const LIMIT = 5;\r\nconst HANG = 0;\r\n// ITEM a\r\n// ITEM b\r\nconst SPARE = 1;\r\n// x', 'utf8'),
+    Buffer.from([0xff]),
+    Buffer.from('\r\n'),
+]);
+
+function makeSandbox() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'break-check-'));
+    const tests = path.join(root, 'tests');
+    fs.mkdirSync(path.join(tests, 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(tests, 'cases'));
+    fs.mkdirSync(path.join(tests, 'node_modules')); // so run.sh skips npm install
+    fs.copyFileSync(path.join(TESTS, 'run.sh'), path.join(tests, 'run.sh'));
+    fs.copyFileSync(path.join(TESTS, 'lib', 'coverage.js'), path.join(tests, 'lib', 'coverage.js'));
+    const app = path.join(root, 'app.js');
+    fs.writeFileSync(app, ORIGINAL);
+    const appLit = JSON.stringify(app);
+    // Guards LIMIT: fails with a recognisable message when it changes.
+    fs.writeFileSync(path.join(tests, 'cases', '1-guards-limit.js'),
+        `const s = require('fs').readFileSync(${appLit}, 'utf8');\n` +
+        `if (!s.includes('LIMIT = 5;')) { console.error('LIMIT is no longer 5'); process.exit(1); }\n`);
+    // Passes whatever HANG is, but while HANG = 1 it waits for the file to be
+    // restored (so an interrupt lands mid-run), giving up after 30 s.
+    fs.writeFileSync(path.join(tests, 'cases', '2-waits-on-hang.js'),
+        `const fs = require('fs');\n` +
+        `fs.writeFileSync(${JSON.stringify(path.join(root, 'hang-started'))}, '');\n` +
+        `const done = c => { fs.writeFileSync(${JSON.stringify(path.join(root, 'hang-done'))}, ''); process.exit(c); };\n` +
+        `const t0 = Date.now();\n` +
+        `const tick = () => {\n` +
+        `  if (!fs.readFileSync(${appLit}, 'utf8').includes('HANG = 1')) done(0);\n` +
+        `  if (Date.now() - t0 > 30000) done(1);\n` +
+        `  setTimeout(tick, 100);\n` +
+        `};\n` +
+        `tick();\n`);
+    return { root, tests, app };
+}
+
+function run(sb, args) {
+    const r = spawnSync(process.execPath, [TOOL, '--tests-dir', sb.tests, ...args], { encoding: 'utf8' });
+    return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+async function waitForFile(file, label, ms = 20000) {
+    const t0 = Date.now();
+    while (!fs.existsSync(file)) {
+        if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${label}`);
+        await new Promise(res => setTimeout(res, 50));
+    }
+}
+
+// Starts a break the hang case waits on, and resolves once that case is
+// running, so whatever the caller does next lands mid-run.
+async function startHung(sb) {
+    for (const m of ['hang-started', 'hang-done']) fs.rmSync(path.join(sb.root, m), { force: true });
+    const child = spawn(process.execPath, [TOOL, '--tests-dir', sb.tests, sb.app, 'HANG = 0;', 'HANG = 1;', '2-waits'],
+        { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', d => { out += d; });
+    child.stderr.on('data', d => { out += d; });
+    const exited = new Promise(res => child.on('exit', code => res(code)));
+    await waitForFile(path.join(sb.root, 'hang-started'), 'the hang case to start');
+    return { child, exited, out: () => out };
+}
+
+function unchanged(sb, label) {
+    ok(fs.readFileSync(sb.app).equals(ORIGINAL), `${label}: the app file should be byte-for-byte unchanged`);
+}
+
+(async () => {
+    const sb = makeSandbox();
+    try {
+        // 1. Missing match.
+        let r = run(sb, [sb.app, 'LIMIT = 6;', 'LIMIT = 7;', '1-guards']);
+        ok(r.code !== 0, `1: a missing match should exit non-zero, got ${r.code}:\n${r.out}`);
+        contains(r.out, 'not found', '1: a missing match should say the text was not found');
+        unchanged(sb, '1');
+
+        // 2. Repeated match.
+        r = run(sb, [sb.app, '// ITEM', '// GONE', '1-guards']);
+        ok(r.code !== 0, `2: a repeated match should exit non-zero, got ${r.code}:\n${r.out}`);
+        contains(r.out, '2 times', '2: a repeated match should say how many times the text appears');
+        unchanged(sb, '2');
+
+        // 3. Literal, not a pattern: "LIMIT . 5" matches "LIMIT = 5" as a regex.
+        r = run(sb, [sb.app, 'LIMIT . 5', 'LIMIT = 6', '1-guards']);
+        ok(r.code !== 0, `3: text that only matches as a regex should be refused, got ${r.code}:\n${r.out}`);
+        contains(r.out, 'not found', '3: text that only matches as a regex should be reported not found');
+        unchanged(sb, '3');
+
+        // 4. The case pattern must match exactly one case.
+        r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', 'no-such-case']);
+        ok(r.code !== 0, `4: a pattern matching no case should be refused, got ${r.code}:\n${r.out}`);
+        contains(r.out, 'matches no case', '4: a pattern matching no case should say so');
+        r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '-']);
+        ok(r.code !== 0, `4: a pattern matching two cases should be refused, got ${r.code}:\n${r.out}`);
+        contains(r.out, 'matches 2 cases', '4: a pattern matching two cases should say so');
+        unchanged(sb, '4');
+
+        // 5. A caught break: the case fails, the tool succeeds.
+        r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '1-guards']);
+        eq(r.code, 0, `5: a caught break should exit 0; output:\n${r.out}`);
+        contains(r.out, 'LIMIT is no longer 5', "5: a caught break should print the case's failure message");
+        unchanged(sb, '5');
+        ok(!fs.existsSync(sb.app + '.break-check-backup.json'), '5: no backup should be left behind');
+
+        // 6. An uncaught break: the case passes, the tool fails.
+        r = run(sb, [sb.app, 'const SPARE = 1;', 'const SPARE = 2;', '1-guards']);
+        ok(r.code !== 0, `6: an uncaught break should exit non-zero; output:\n${r.out}`);
+        contains(r.out, 'passed', '6: an uncaught break should say the case passed');
+        unchanged(sb, '6');
+
+        const backup = sb.app + '.break-check-backup.json';
+
+        // 7. An interrupt mid-run restores the file before the tool exits.
+        if (process.platform === 'win32') {
+            console.log('SKIP 7: Windows cannot send a process a catchable SIGINT; CI (Linux) runs it.');
+        } else {
+            const t = await startHung(sb);
+            t.child.kill('SIGINT');
+            const code = await t.exited;
+            eq(code, 130, `7: an interrupted run should exit 130; output:\n${t.out()}`);
+            unchanged(sb, '7');
+            ok(!fs.existsSync(backup), '7: an interrupted run should leave no backup behind');
+        }
+
+        // 8. A hard kill cannot be caught: the backup lets the next run restore.
+        {
+            const t = await startHung(sb);
+            t.child.kill('SIGKILL');
+            await t.exited;
+            const broken = fs.readFileSync(sb.app);
+            ok(broken.includes('HANG = 1'), '8: after a hard kill the file is still broken (the setup this check needs)');
+            ok(fs.existsSync(backup), '8: a hard-killed run should leave its backup beside the file');
+
+            // A file edited since the kill is not overwritten.
+            fs.writeFileSync(sb.app, Buffer.concat([broken, Buffer.from('// edited')]));
+            r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '1-guards']);
+            ok(r.code !== 0, `8: a backup over an edited file should be refused; output:\n${r.out}`);
+            contains(r.out, 'changed since', '8: the refusal should say the file changed since the interrupted run');
+            ok(fs.existsSync(backup), '8: the refusal should keep the backup');
+
+            // Unedited, the next run restores it and carries on.
+            fs.writeFileSync(sb.app, broken);
+            r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '1-guards']);
+            contains(r.out, 'interrupted run', '8: the next run should say it restored the file from an interrupted run');
+            eq(r.code, 0, `8: after restoring, the next run should go on with its own check; output:\n${r.out}`);
+            unchanged(sb, '8');
+            ok(!fs.existsSync(backup), '8: the restore should remove the backup');
+            await waitForFile(path.join(sb.root, 'hang-done'), '8: the hung case to finish');
+        }
+
+        console.log('PASS: break-check tool');
+    } finally {
+        // Best effort: on Windows a hard-killed run's leftover run.sh can hold
+        // the folder for a moment, and that must not hide the real result.
+        try { fs.rmSync(sb.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch (_) {}
+    }
+})().catch(err => {
+    console.error(err.stack || err.message);
+    process.exit(1);
+});
