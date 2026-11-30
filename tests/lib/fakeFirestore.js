@@ -23,6 +23,9 @@
 // and 'delete' with `batch: true` when its commit is called, followed by the
 // 'commit' itself.
 //
+// The fake accepts every write, so a case asserts what the cloud must keep
+// as well as what it gains: no stray delete, no write over a doc it shares.
+//
 // A call takes effect when it is called, as Firestore applies a write to its
 // local cache at once and a read sees the cloud as it was then. Only the
 // returned promise is controlled, per op, by `fake.modes[op]`:
