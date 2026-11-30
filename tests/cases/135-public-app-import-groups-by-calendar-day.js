@@ -56,25 +56,26 @@ const DAY_TUE = localDate(TUE_09);
 const DAY_OLD = localDate(daysAgo(NOW, 4));
 
 // Runs one import against a fresh fake cloud (the local history is already
-// seeded) and returns `written`, every workout the import wrote, and `docs`,
-// every workout doc the cloud holds afterwards, each with its doc id. An
-// import that deletes any cloud doc fails the run.
-// `cloud` rows are stored under their entryId, or a made-up id without one.
-const IMPORT_PROBE = async (cloud) => {
+// seeded) and returns `written`, every workout the import wrote (with its doc
+// id), and `docs`, every doc the cloud then holds directly in the workouts
+// collection, as `{ id, data }`. An import that deletes any cloud doc fails
+// the run.
+// `cloudDocs` are `[id, row]` pairs to store before the import.
+const IMPORT_PROBE = async (cloudDocs) => {
     const fake = makeFakeFirestore();
     window.firebase = fake.firebase;
-    cloud.forEach((w, i) => fake.stored.set('publicUsers/u/workouts/' + (w.entryId || 'cloud-' + i), w));
+    const col = 'publicUsers/u/workouts/';
+    cloudDocs.forEach(([id, w]) => fake.stored.set(col + id, w));
     await migrateLocalToFirestore({ uid: 'u' });
     const deleted = fake.calls.filter(c => c.op === 'delete').map(c => c.path);
     if (deleted.length) throw new Error('the import deleted cloud docs: ' + deleted.join(', '));
-    const withId = (path, data) => ({ id: path.split('/').pop(), ...data });
     return {
         written: fake.calls
             .filter(c => c.op === 'set' && c.path.indexOf('/workouts/') !== -1)
-            .map(c => withId(c.path, c.data)),
+            .map(c => ({ id: c.path.split('/').pop(), ...c.data })),
         docs: Array.from(fake.stored.entries())
-            .filter(([path]) => path.indexOf('publicUsers/u/workouts/') === 0)
-            .map(([path, data]) => withId(path, data)),
+            .filter(([path]) => path.indexOf(col) === 0 && path.slice(col.length).indexOf('/') === -1)
+            .map(([path, data]) => ({ id: path.slice(col.length), data })),
     };
 };
 
@@ -84,27 +85,45 @@ const session = (date, { day = 1, submitted = true, weight = '160' } = {}) => wo
     exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight, reps: '6' }],
 });
 
+// JSON with every object's keys sorted, so two workouts with the same fields
+// in a different order compare equal. Arrays keep their order.
+const canonical = (v) => {
+    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+    if (v && typeof v === 'object') {
+        return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
+            .map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+    }
+    return JSON.stringify(v);
+};
+
 // A workout's contents without its entryId, which the import adds to a row
-// that lacks one, as JSON so rows compare whole.
+// that lacks one.
 const contentsOf = (w) => {
     const rest = Object.assign({}, w);
-    delete rest.id;
     delete rest.entryId;
-    return JSON.stringify(rest);
+    return canonical(rest);
 };
 
 // Seeds `local`, runs the import and returns the workouts it wrote. Then
-// checks the cloud it leaves: every `cloud` row and every row in `uploads`
-// (the local rows expected to upload) is its own stored doc with its date,
-// Day and contents unchanged, nothing else is stored, and each doc that
-// carries an entryId is stored under that id.
-const runImport = async (page, label, { cloud = [], local, uploads }) => {
+// checks the cloud it leaves: every `cloud` row is unchanged under its own
+// id, and every row in `expectedUploads` (the local rows expected to upload)
+// is its own stored doc, under its entryId, with its date, Day and contents.
+// Nothing else is stored.
+// `cloud` rows are stored under their entryId, or a made-up id without one.
+const runImport = async (page, label, { cloud = [], local, expectedUploads }) => {
     await seedPublicApp(page, { workoutHistory: local });
-    const { written, docs } = await page.evaluate(IMPORT_PROBE, cloud);
-    eq(docs.map(contentsOf).sort(), cloud.concat(uploads).map(contentsOf).sort(),
+    const cloudDocs = cloud.map((w, i) => [w.entryId || 'cloud-' + i, w]);
+    const { written, docs } = await page.evaluate(IMPORT_PROBE, cloudDocs);
+    const cloudIds = cloudDocs.map(([id]) => id);
+    eq(cloudDocs.map(([id]) => {
+        const doc = docs.find(d => d.id === id);
+        return doc ? canonical(doc.data) : 'missing ' + id;
+    }), cloudDocs.map(([, w]) => canonical(w)), label + ': every cloud doc is unchanged');
+    const uploaded = docs.filter(d => cloudIds.indexOf(d.id) === -1);
+    eq(uploaded.filter(d => d.data.entryId !== d.id).map(d => d.id + ' holds ' + d.data.entryId), [],
+        label + ': each uploaded doc is stored under its own entryId');
+    eq(uploaded.map(d => contentsOf(d.data)).sort(), expectedUploads.map(contentsOf).sort(),
         label + ': each expected session is its own stored cloud doc');
-    eq(docs.filter(d => d.entryId && d.entryId !== d.id).map(d => d.id + ' holds ' + d.entryId), [],
-        label + ': each stored doc sits under its own entryId');
     return written;
 };
 
@@ -133,13 +152,13 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const mon18 = session(MON_18);
         const tue09 = session(TUE_09);
         const eveningAndMorning = await runImport(page, 'run 1',
-            { local: [mon18, tue09], uploads: [mon18, tue09] });
+            { local: [mon18, tue09], expectedUploads: [mon18, tue09] });
         eq(eveningAndMorning.map(w => localDate(w.date)).sort(), [DAY_MON, DAY_TUE],
             'Monday 18:00 and Tuesday 09:00 both upload');
 
         // 2. A cloud session blocks only the same calendar day.
         const cloudMonday = await runImport(page, 'run 2',
-            { cloud: [session(MON_10)], local: [mon18, tue09], uploads: [tue09] });
+            { cloud: [session(MON_10)], local: [mon18, tue09], expectedUploads: [tue09] });
         eq(cloudMonday.map(w => localDate(w.date)), [DAY_TUE],
             'a cloud Monday blocks the local Monday and nothing else');
 
@@ -147,7 +166,7 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const tue09Day1 = session(TUE_09, { day: 1 });
         const tue19Day2 = session(TUE_19, { day: 2 });
         const twoDays = await runImport(page, 'run 3',
-            { local: [tue09Day1, tue19Day2], uploads: [tue09Day1, tue19Day2] });
+            { local: [tue09Day1, tue19Day2], expectedUploads: [tue09Day1, tue19Day2] });
         eq(twoDays.map(keyOf).sort(), [DAY_TUE + ' Day 1', DAY_TUE + ' Day 2'],
             'Day 1 and Day 2 on one calendar day both upload');
 
@@ -155,7 +174,7 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const cloudDay1 = await runImport(page, 'run 4', {
             cloud: [session(TUE_15, { day: 1 })],
             local: [tue09Day1, tue19Day2],
-            uploads: [tue19Day2],
+            expectedUploads: [tue19Day2],
         });
         eq(cloudDay1.map(keyOf), [DAY_TUE + ' Day 2'],
             'a cloud Day 1 blocks the local Day 1 and not Day 2');
@@ -166,7 +185,7 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const submitted = session(TUE_19, { weight: '175' });
         const duplicates = await runImport(page, 'run 5', {
             local: [session(TUE_09, { submitted: false, weight: '170' }), submitted, old],
-            uploads: [submitted, old],
+            expectedUploads: [submitted, old],
         });
         eq(duplicates.length, 2, 'one session per calendar day and Day uploads');
         eq(duplicates.find(w => localDate(w.date) === DAY_TUE).exercises[0].weight, '175',
@@ -180,13 +199,13 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
             dayOfWeek: 'Tuesday', week: 1, submitted: true, exercises: [] });
         const migratedRows = [migrated(TUE_09, 1), migrated(TUE_19, 2)];
         const oldShapes = await runImport(page, 'run 6, migrated rows',
-            { local: migratedRows, uploads: migratedRows });
+            { local: migratedRows, expectedUploads: migratedRows });
         eq(oldShapes.map(w => w.workoutDayNumber).sort(), [1, 2],
             'two migrated rows with different Days on one date both upload');
 
         const badDateRows = [{ ...tue09, date: '2026-13-01' }, { ...tue09, date: '2026-14-01' }];
         const badDates = await runImport(page, 'run 6, unparseable dates',
-            { local: badDateRows, uploads: badDateRows });
+            { local: badDateRows, expectedUploads: badDateRows });
         eq(badDates.map(w => w.date).sort(), ['2026-13-01', '2026-14-01'],
             'two rows with different unparseable dates both upload');
 
@@ -194,7 +213,7 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const clash = await runImport(page, 'run 6, shared entryId', {
             cloud: [{ ...tue09Day1, entryId: sharedId }],
             local: [{ ...tue19Day2, entryId: sharedId }, mon18],
-            uploads: [mon18],
+            expectedUploads: [mon18],
         });
         eq(clash.map(w => w.id === sharedId), [false],
             'a local row never overwrites the cloud doc that shares its entryId');
