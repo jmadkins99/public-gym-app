@@ -11,8 +11,8 @@
 // one session per calendar day AND Day, not one per date.
 //
 // The page clock is pinned to 20:00 Phoenix (after midnight UTC) and
-// `migrateLocalToFirestore` is driven through a fake `firebase`. Six runs,
-// each on a fresh fake cloud:
+// `migrateLocalToFirestore` is driven through the shared fake `firebase`
+// (lib/fakeFirestore.js). Six runs, each on a fresh fake cloud:
 //   1. Monday 18:00 and Tuesday 09:00 both upload.
 //   2. A cloud session from Monday blocks only the local Monday session; the
 //      Tuesday one still uploads.
@@ -36,6 +36,7 @@ const { eq } = require('../lib/assert');
 const { setNow, localDate, daysAgo } = require('../lib/clock');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { installFakeFirestore } = require('../lib/fakeFirestore');
 
 const NOW = '2026-11-25T20:00:00-07:00';   // 2026-11-26 03:00 UTC
 
@@ -51,45 +52,19 @@ const DAY_TUE = localDate(TUE_09);
 const DAY_OLD = localDate(daysAgo(NOW, 4));
 
 // Runs one import against a fresh fake cloud (the local history is already
-// seeded) and returns every workout the import wrote, with its doc id.
+// seeded) and returns every workout the import wrote, with its doc id. An
+// import that deletes any cloud doc fails the run.
 // `cloud` rows are stored under their entryId, or a made-up id without one.
 const IMPORT_PROBE = async (cloud) => {
-    const written = [];
-    const stored = new Map();
-    const makeDoc = (p) => ({
-        set: (data) => { written.push({ path: p, data }); stored.set(p, data); return Promise.resolve(); },
-        get: () => Promise.resolve({ exists: stored.has(p), data: () => stored.get(p) }),
-        collection: (name) => makeCol(p + '/' + name),
-        _path: p,
-    });
-    const makeCol = (p) => ({
-        doc: (id) => makeDoc(p + '/' + id),
-        get: () => Promise.resolve({
-            docs: Array.from(stored.keys())
-                .filter(k => k.indexOf(p + '/') === 0 && k.slice(p.length + 1).indexOf('/') === -1)
-                .map(k => ({ id: k.slice(p.length + 1), data: () => stored.get(k) })),
-        }),
-    });
-    window.firebase = {
-        firestore: () => ({
-            collection: (name) => makeCol(name),
-            batch: () => {
-                const ops = [];
-                return {
-                    set: (ref, data) => { ops.push([ref._path, data]); },
-                    commit: () => {
-                        ops.forEach(([p, d]) => { written.push({ path: p, data: d }); stored.set(p, d); });
-                        return Promise.resolve();
-                    },
-                };
-            },
-        }),
-    };
-    cloud.forEach((w, i) => stored.set('publicUsers/u/workouts/' + (w.entryId || 'cloud-' + i), w));
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    cloud.forEach((w, i) => fake.stored.set('publicUsers/u/workouts/' + (w.entryId || 'cloud-' + i), w));
     await migrateLocalToFirestore({ uid: 'u' });
-    return written
-        .filter(w => w.path.indexOf('/workouts/') !== -1)
-        .map(w => ({ id: w.path.split('/').pop(), ...w.data }));
+    const deleted = fake.calls.filter(c => c.op === 'delete').map(c => c.path);
+    if (deleted.length) throw new Error('the import deleted cloud docs: ' + deleted.join(', '));
+    return fake.calls
+        .filter(c => c.op === 'set' && c.path.indexOf('/workouts/') !== -1)
+        .map(c => ({ id: c.path.split('/').pop(), ...c.data }));
 };
 
 // The app saves timestamps as UTC ISO strings (toISOString), so seed the same.
@@ -112,6 +87,7 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         const page = await browser.newPage();
         const errors = attachConsole(page);
         await setNow(page, NOW);
+        await installFakeFirestore(page);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await waitFor(page, 'the storage repo to be ready',
             () => typeof migrateLocalToFirestore === 'function' && !!window.repo);

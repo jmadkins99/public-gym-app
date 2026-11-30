@@ -9,8 +9,10 @@
 // reads the cloud copy first and skips the cloud write when the cloud's numeric
 // splitRevision is higher than the incoming one.
 //
-// `createFirestoreRepo` is driven through a fake `firebase` whose cloud holds
-// a config at revision 20. Checks:
+// `createFirestoreRepo` is driven through the shared fake `firebase`
+// (lib/fakeFirestore.js), whose cloud holds a config at revision 20, and
+// whose held calls make reads reply late or out of order and a set() never
+// reply. Checks:
 //   1. A save at revision 19 leaves the cloud at 20 (the device mirror still saves it).
 //   2. Saves at 20 and at 21 go through.
 //   3. A config with no splitRevision is written, even over a cloud revision.
@@ -36,31 +38,17 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { installFakeFirestore } = require('../lib/fakeFirestore');
 
 // Runs in the page. Fake cloud holds exerciseConfig `cloudConfig` (or nothing),
 // the cloud read fails when `failRead`. Saves `config` and returns the cloud's
 // config afterwards and the device mirror's config.
 const SAVE_PROBE = async ({ cloudConfig, failRead, config }) => {
-    const stored = new Map();
-    const makeDoc = (p) => ({
-        set: (data) => { stored.set(p, data); return Promise.resolve(); },
-        delete: () => { stored.delete(p); return Promise.resolve(); },
-        get: () => failRead
-            ? Promise.reject(new Error('offline'))
-            : Promise.resolve({ exists: stored.has(p), data: () => stored.get(p) }),
-        collection: (name) => makeCol(p + '/' + name),
-    });
-    const makeCol = (p) => {
-        const col = {
-            doc: (id) => makeDoc(p + '/' + id),
-            get: () => Promise.resolve({ docs: [] }),
-        };
-        col.orderBy = () => col;
-        return col;
-    };
-    window.firebase = { firestore: () => ({ collection: (name) => makeCol(name) }) };
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    if (failRead) fake.modes.get = 'reject';
     const path = 'publicUsers/u/settings/exerciseConfig';
-    if (cloudConfig) stored.set(path, cloudConfig);
+    if (cloudConfig) fake.stored.set(path, cloudConfig);
 
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     repo.saveExerciseConfig(JSON.parse(JSON.stringify(config)));
@@ -72,48 +60,20 @@ const SAVE_PROBE = async ({ cloudConfig, failRead, config }) => {
         throw new Error('SAVE_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
     }
     const local = JSON.parse(storage.getItem('gymExerciseConfig'));
-    return { cloud: stored.get(path) || null, local };
+    return { cloud: fake.stored.get(path) || null, local };
 };
 
 // Runs in the page. Like SAVE_PROBE, but cloud reads are held until released:
-// each get() captures the cloud's state when called and resolves only when this
+// each get() sees the cloud's state when called and resolves only when this
 // probe releases it, newest first, so reads resolve out of order.
 // scenario 'order': save every config in `configs` back to back.
 // scenario 'reset': save configs[0], call clearAll() while its read is pending.
 const HELD_PROBE = async ({ scenario, cloudConfig, configs }) => {
-    const stored = new Map();
-    const pending = [];
-    const makeDoc = (p) => ({
-        path: p,
-        set: (data) => { stored.set(p, data); return Promise.resolve(); },
-        delete: () => { stored.delete(p); return Promise.resolve(); },
-        get: () => {
-            const seen = stored.get(p);
-            const snap = { exists: stored.has(p), data: () => seen };
-            return new Promise((resolve) => pending.push(() => resolve(snap)));
-        },
-        collection: (name) => makeCol(p + '/' + name),
-    });
-    const makeCol = (p) => {
-        const col = {
-            doc: (id) => makeDoc(p + '/' + id),
-            get: () => Promise.resolve({ docs: [] }),
-        };
-        col.orderBy = () => col;
-        return col;
-    };
-    window.firebase = { firestore: () => ({
-        collection: (name) => makeCol(name),
-        batch: () => {
-            const paths = [];
-            return {
-                delete: (ref) => { paths.push(ref.path); },
-                commit: () => { paths.forEach((x) => stored.delete(x)); return Promise.resolve(); },
-            };
-        },
-    }) };
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    fake.modes.get = 'hold';
     const path = 'publicUsers/u/settings/exerciseConfig';
-    if (cloudConfig) stored.set(path, cloudConfig);
+    if (cloudConfig) fake.stored.set(path, cloudConfig);
 
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
@@ -121,112 +81,70 @@ const HELD_PROBE = async ({ scenario, cloudConfig, configs }) => {
         // clearAll must run while the guarded get() is pending, or a generation
         // check placed only before get() would pass.
         const readDeadline = Date.now() + 5000;
-        while (!pending.length && Date.now() < readDeadline) {
+        while (!fake.held.length && Date.now() < readDeadline) {
             await new Promise((r) => setTimeout(r, 5));
         }
-        if (!pending.length) throw new Error('HELD_PROBE timed out: the guarded get() never started');
+        if (!fake.held.length) throw new Error('HELD_PROBE timed out: the guarded get() never started');
         await repo.clearAll();
     }
     const deadline = Date.now() + 5000;
     while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
-        if (pending.length) pending.pop()(); // newest read first
+        if (fake.held.length) fake.held.pop().release(); // newest read first
         await new Promise((r) => setTimeout(r, 5));
     }
     if (repo.status().pendingWrites > 0) {
         throw new Error('HELD_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
     }
-    return { cloud: stored.get(path) || null, pendingWrites: repo.status().pendingWrites };
+    return { cloud: fake.stored.get(path) || null, pendingWrites: repo.status().pendingWrites };
 };
 
 // Runs in the page. Fake offline: set() never resolves, like Firestore's before
 // the server acknowledges. Saves every config in `configs` back to back and
 // returns the markers whose set() got called, once all have been or 2s pass.
 const OFFLINE_PROBE = async ({ configs }) => {
-    const called = [];
-    const makeDoc = (p) => ({
-        set: (data) => { called.push(data.marker); return new Promise(() => {}); },
-        delete: () => Promise.resolve(),
-        get: () => Promise.resolve({ exists: false, data: () => undefined }),
-        collection: (name) => makeCol(p + '/' + name),
-    });
-    const makeCol = (p) => {
-        const col = {
-            doc: (id) => makeDoc(p + '/' + id),
-            get: () => Promise.resolve({ docs: [] }),
-        };
-        col.orderBy = () => col;
-        return col;
-    };
-    window.firebase = { firestore: () => ({ collection: (name) => makeCol(name) }) };
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    fake.modes.set = 'hold';
+    const setMarkers = () => fake.calls.filter((c) => c.op === 'set').map((c) => c.data.marker);
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     configs.forEach((c) => repo.saveExerciseConfig(JSON.parse(JSON.stringify(c))));
     const deadline = Date.now() + 2000;
-    while (called.length < configs.length && Date.now() < deadline) {
+    while (setMarkers().length < configs.length && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 5));
     }
-    return called;
+    return setMarkers();
 };
 
 // Runs in the page. Two guarded saves are queued, the first get() is held,
 // clearAll() runs, a replacement (unguarded) save follows, then the held get()
 // is released. Returns the cloud config and how many get() calls the fake saw.
 const RESET_QUEUE_PROBE = async ({ cloudConfig, first, second, replacement }) => {
-    const stored = new Map();
-    const pending = [];
-    let gets = 0;
-    const makeDoc = (p) => ({
-        path: p,
-        set: (data) => { stored.set(p, data); return Promise.resolve(); },
-        delete: () => { stored.delete(p); return Promise.resolve(); },
-        get: () => {
-            gets++;
-            const seen = stored.get(p);
-            const snap = { exists: stored.has(p), data: () => seen };
-            return new Promise((resolve) => pending.push(() => resolve(snap)));
-        },
-        collection: (name) => makeCol(p + '/' + name),
-    });
-    const makeCol = (p) => {
-        const col = {
-            doc: (id) => makeDoc(p + '/' + id),
-            get: () => Promise.resolve({ docs: [] }),
-        };
-        col.orderBy = () => col;
-        return col;
-    };
-    window.firebase = { firestore: () => ({
-        collection: (name) => makeCol(name),
-        batch: () => {
-            const paths = [];
-            return {
-                delete: (ref) => { paths.push(ref.path); },
-                commit: () => { paths.forEach((x) => stored.delete(x)); return Promise.resolve(); },
-            };
-        },
-    }) };
+    const fake = makeFakeFirestore();
+    window.firebase = fake.firebase;
+    fake.modes.get = 'hold';
     const path = 'publicUsers/u/settings/exerciseConfig';
-    if (cloudConfig) stored.set(path, cloudConfig);
+    if (cloudConfig) fake.stored.set(path, cloudConfig);
     const clone = (c) => JSON.parse(JSON.stringify(c));
     const repo = createFirestoreRepo({ uid: 'u', email: 'jessi@example.com' });
     repo.saveExerciseConfig(clone(first));
     repo.saveExerciseConfig(clone(second));
     const readDeadline = Date.now() + 5000;
-    while (!pending.length && Date.now() < readDeadline) {
+    while (!fake.held.length && Date.now() < readDeadline) {
         await new Promise((r) => setTimeout(r, 5));
     }
-    if (!pending.length) throw new Error('RESET_QUEUE_PROBE timed out: the first get() never started');
+    if (!fake.held.length) throw new Error('RESET_QUEUE_PROBE timed out: the first get() never started');
     await repo.clearAll();
     repo.saveExerciseConfig(clone(replacement));
-    pending.shift()(); // release the held first read
+    fake.held.shift().release(); // release the held first read
     const deadline = Date.now() + 5000;
     while (repo.status().pendingWrites > 0 && Date.now() < deadline) {
-        while (pending.length) pending.shift()(); // release any later read
+        while (fake.held.length) fake.held.shift().release(); // release any later read
         await new Promise((r) => setTimeout(r, 5));
     }
     if (repo.status().pendingWrites > 0) {
         throw new Error('RESET_QUEUE_PROBE timed out: pendingWrites still ' + repo.status().pendingWrites + ' after 5s');
     }
-    return { cloud: stored.get(path) || null, gets };
+    return { cloud: fake.stored.get(path) || null, gets: fake.calls.filter((c) => c.op === 'get').length };
 };
 
 const cfg = (rev, marker) => {
@@ -242,6 +160,7 @@ const cfg = (rev, marker) => {
         browser = await launch();
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await installFakeFirestore(page);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await waitFor(page, 'the storage repo to be ready',
             () => typeof createFirestoreRepo === 'function' && !!window.repo);
