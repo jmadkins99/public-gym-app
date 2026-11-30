@@ -283,6 +283,17 @@ const FULL_BODY_SCHEDULE = {
         .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
 };
 
+// migrateJessiSplit closes only today's open sessions, so the open session is
+// dated noon today on the clock this case runs on, never a fixed date.
+const noonDaysAgo = (n) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - n);
+    return d.toISOString();
+};
+const TODAY = noonDaysAgo(0);
+const YESTERDAY = noonDaysAgo(1);
+
 const OLD_ROWS = (date, submitted) => ({
     date, day: 1, week: 1, submitted,
     exercises: [{ id: ID.chestFlies, name: 'Chest Flies', weight: '77.5', reps: '6' },
@@ -328,7 +339,7 @@ const OLD_ROWS = (date, submitted) => ({
     eq(touched, [], 'no other client or self-serve program is changed by any load, stamped or not');
     // Nor their history: no other client's open session is ever closed.
     for (const [name, state] of states) {
-        const open = [OLD_ROWS('2026-11-29T16:00:00.000Z', false)];
+        const open = [OLD_ROWS(TODAY, false)];
         eq(app.migrateJessiSplit(state.config, open, state.schedule), null,
             `${name}: no migration, so no history patch`);
     }
@@ -392,8 +403,8 @@ const OLD_ROWS = (date, submitted) => ({
             workoutDays: app.JESSI_SPLIT_SCHEDULE }).schedule === null, 'a map that fits is kept');
 
     // History: sessions still open are closed, rows exactly as logged.
-    const open = OLD_ROWS('2026-11-29T16:00:00.000Z', false);
-    const done = OLD_ROWS('2026-11-28T16:00:00.000Z', true);
+    const open = OLD_ROWS(TODAY, false);
+    const done = OLD_ROWS(YESTERDAY, true);
     const withOpen = app.migrateJessiSplit(fb, [open, done], FULL_BODY_SCHEDULE);
     eq(withOpen.history, [{ ...open, submitted: true }, done],
         'an unsubmitted Full Body session is closed, rows untouched; a submitted one is as it was');
