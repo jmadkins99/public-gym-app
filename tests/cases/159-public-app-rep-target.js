@@ -32,7 +32,10 @@
 // changed-range case reads "x 8 reps" with a +1 rep chip while the select
 // shows 9. Or drop the `lastReps + 1 >= 1` guard: the -1 case fills 0. Or
 // limit the whole-number check in App.jsx's logExercise to increment 0: the
-// blank-range 7.5 and 0 saves go through.
+// blank-range 7.5 and 0 saves go through. Or drop its `!advancedPrTracking`
+// scope: the advanced-mode 7.5 is refused. A refused save is read as any
+// saved entry for the id (logged or not), so a path that persists without
+// loggedAt is caught too.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -144,6 +147,15 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
     return null;
 }, NS, id);
 
+// Every saved entry for an id, logged or not (a session may hold unlogged
+// placeholders), so a refused save leaves this list exactly as it was.
+const entriesFor = (page, id) => page.evaluate((ns, id) => {
+    const hist = JSON.parse(localStorage.getItem(ns + 'gymWorkoutHistory') || '[]');
+    const out = [];
+    for (const w of hist) for (const e of (w.exercises || [])) if (e.id === id) out.push(e);
+    return out;
+}, NS, id);
+
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
@@ -215,12 +227,13 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
             const neg = await read(page, 'neg');
             eq([neg.isSelect, neg.reps, neg.chip, neg.line], [false, '', null, '× — reps'],
                 `${mode}: a last of -1 leaves the typed box empty`);
+            const negBefore = JSON.stringify(await entriesFor(page, IDS.neg));
             await logCard(page);
-            eq(await savedReps(page, IDS.neg), null, `${mode}: an untouched LOG on the empty box saves nothing`);
+            eq(JSON.stringify(await entriesFor(page, IDS.neg)), negBefore, `${mode}: an untouched LOG on the empty box saves nothing`);
             for (const bad of ['0', '7.5']) {
                 await typeReps(page, bad);
                 await logCard(page);
-                eq(await savedReps(page, IDS.neg), null, `${mode}: a typed ${bad} on a blank range is refused`);
+                eq(JSON.stringify(await entriesFor(page, IDS.neg)), negBefore, `${mode}: a typed ${bad} on a blank range is refused`);
             }
 
             const range = await read(page, 'range');
@@ -252,6 +265,15 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
         const cable = await read(page, 'cable');
         eq([cable.weight, cable.reps, cable.chip], ['84.5', '8', null],
             'Jessi: the cable stack at its top opens at the max, no chip');
+
+        // Advanced mode keeps main's behaviour: a typed 7.5 still logs.
+        await load({ advancedPrTracking: true });
+        await goToCard(page, NAMES.blank);
+        await revealCard(page);
+        await typeReps(page, '7.5');
+        await logCard(page);
+        eq(await savedReps(page, IDS.blank), { weight: '45', reps: '7.5' },
+            'advanced mode: a typed 7.5 on a blank range still logs');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: the card shows the Rep target in every tracking mode');
