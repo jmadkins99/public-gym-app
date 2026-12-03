@@ -16,8 +16,8 @@
 //     coachPreset; Save writes cableStack true to that exercise only;
 //   - the card suggests 54 with a +1.5 tag; at 84.5 six identical sessions
 //     give no tag and no plateau banner, while a control still gets one;
-//   - prTracking: a normal exercise at the top gets "Strength Gains", a cable
-//     stack one at 84.5 gets nothing;
+//   - prTracking: a normal exercise at the top gets the "+N lbs" weight
+//     increase, a cable stack one at 84.5 gets nothing;
 //   - the field survives Jessi's revision rebuild.
 //
 // To verify this test is real: drop the resolveCableStack block from
@@ -214,8 +214,8 @@ const sessions = (offsets, weights) => offsets.map(o => workoutEntry({
 
         r = await tagsAtTop(config({ prTracking: true, splitRevision: REV }, cable));
         eq(r.target.tag, null, 'prTracking: at 84.5 no recommendation');
-        eq(r.control.tag, 'Strength Gains Detected - Weight Increase Recommended',
-            'prTracking: the control still gets its recommendation');
+        eq(r.control.tag, '+2.5 lbs',
+            'prTracking: the control still gets the weight increase');
 
         // --- The revision rebuild seeds the table's flags ---------------------
         await seed(page, config({ ...jessi, splitRevision: REV - 1 }, { [TARGET]: { cableStack: true } }), flat);

@@ -7,70 +7,9 @@
         // when it split its own monolith, and the only non-mechanical part of
         // moving them.
         //
-        // Three tracking modes read these, and a client has at most one:
-        //   prTracking          getPRTrackingRecommendation
-        //   minimalistPrTracking getMinimalistPR / getPRStreak
-        //   advancedPrTracking   the five plateau-buster helpers
-        // Helper function to check for PR tracking recommendations
-        function getPRTrackingRecommendation(exerciseId, workoutHistory) {
-            if (!workoutHistory || workoutHistory.length === 0) return null;
-
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            // Find most recent previous workout with valid data for this exercise
-            const previousWorkout = workoutHistory
-                .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
-                    // Exclude future workouts
-                    if (workoutDate > today) return false;
-                    // Exclude today's unsubmitted workout
-                    if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
-
-                    // Check if this workout has valid data for this exercise
-                    const exercise = w.exercises.find(e => e.id === exerciseId);
-                    if (!exercise) return false;
-                    if (!exercise.reps || !exercise.weight) return false;
-                    if (exercise.reps === 'NA' || exercise.weight === 'NA') return false;
-                    return true;
-                })
-                .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
-
-            if (!previousWorkout) return null;
-
-            const previousExercise = previousWorkout.exercises.find(e => e.id === exerciseId);
-            if (!previousExercise || !previousExercise.reps || !previousExercise.maxReps || !previousExercise.minReps) return null;
-
-            const previousReps = parseInt(previousExercise.reps);
-            const maxReps = previousExercise.maxReps;
-            const minReps = previousExercise.minReps;
-
-            // Check if hit maxReps or higher (strength gains)
-            if (previousReps >= maxReps) {
-                return {
-                    type: 'strength',
-                    weight: previousExercise.weight,
-                    message: 'Strength Gains Detected - Weight Increase Recommended',
-                    borderColor: '#4CAF50',
-                    textColor: '#4CAF50'
-                };
-            }
-
-            // Check if below minReps (technique opportunity)
-            if (previousReps < minReps) {
-                return {
-                    type: 'technique',
-                    weight: previousExercise.weight,
-                    message: 'Technique Opportunity Detected - Weight Decrease Recommended',
-                    borderColor: '#ff9500',
-                    textColor: '#ff9500'
-                };
-            }
-
-            return null;
-        }
-
+        // getMinimalistPR is the weight increase every client's standard card
+        // uses (all modes but advanced); getPRStreak is the minimalist badge;
+        // advancedPrTracking has its own five plateau-buster helpers.
         // ── Minimalist PR tracking helpers ────────────────────────────────────────
         // Mirrors the personal-app's simple mode: auto-increment when the last
         // session hit maxReps. No downweight.

@@ -16,7 +16,7 @@
 //      PR badges or streaks.
 //   6. A client with no repsDropdown (every wizard client) gets one too, from
 //      the exercise's range: 8-12 offers 7-12. Defaulting is Jessi's: a
-//      prTracking "Strength Gains" weight bump resets to min reps, otherwise
+//      weight bump at the top of the range resets to min reps, otherwise
 //      last session's reps carry over. A blank range keeps free typing, and an
 //      unstamped set of theirs is never a failed set.
 //

@@ -125,25 +125,20 @@
                 </div>
             );
 
-            // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
             // The cable stack sits behind the Jessi gate, so every PR helper
             // below sees the exercise without a stray cableStack flag elsewhere.
             const prExercise = gateCableStack(exercise, isJessi);
             const noBump = isNoBump(exercise);
-            const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
-                ? getPRTrackingRecommendation(exercise.id, workoutHistory)
-                : null;
-            // A cable stack exercise already at the top has no heavier weight to recommend.
-            const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
-                && isAtCableTop(prExercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
                 || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio');
             const showAdvancedPR = advancedPrTracking && !isLogged && isStandardOrBw;
 
-            // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
-            const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
+            // The weight increase at the top of the rep range, for every client
+            // whatever their tracking mode; only advanced mode keeps its own
+            // weight logic.
+            const showMinimalistPR = !advancedPrTracking && !isLogged && isStandardOrBw;
             const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
@@ -503,7 +498,7 @@
                         || advAutoRegulation?.weight || advPlateauDecrement?.weight
                         || previous?.weight || '';
                 }
-                if (minimalistPrTracking && minimalistPR) {
+                if (minimalistPR) {
                     return minimalistPR.weight;
                 }
                 // startingWeight seeds a brand-new exercise so the client
@@ -524,12 +519,7 @@
                     return '';
                 }
                 if (noBump && previous?.reps) return String(previous.reps);
-                if (minimalistPrTracking && previous?.reps) {
-                    return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
-                        ? (exercise.minReps || 0).toString()
-                        : Math.max(parseInt(previous.reps) + 1, exercise.minReps || 0).toString();
-                }
-                if (prTracking && previous?.reps) {
+                if ((minimalistPrTracking || prTracking || minimalistPR) && previous?.reps) {
                     return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
                         ? (exercise.minReps || 0).toString()
                         : Math.max(parseInt(previous.reps) + 1, exercise.minReps || 0).toString();
@@ -541,7 +531,7 @@
             // dropdown: one below min reps up to max reps, see
             // getRepsDropdownRange. Unlike the free-type field this ALWAYS has
             // a value selected, so a one-tap LOG records it. After a weight
-            // bump (the minimalist PR, or prTracking's "Strength Gains") the
+            // bump (the minimalist PR) the
             // target resets to the bottom of the goal range for the new
             // heavier load; otherwise last session's reps carry over, clamped
             // into the dropdown range. First-ever session falls back the same
@@ -555,7 +545,7 @@
                 if (!repsRange) return '';
                 const clamp = (n) => String(Math.min(repsRange.max, Math.max(repsRange.min, n)));
                 const fallback = clamp(exercise.minReps || repsRange.min);
-                if (minimalistPR || prRecommendation?.type === 'strength') return fallback;
+                if (minimalistPR) return fallback;
                 const prev = parseInt(previous?.reps);
                 return isNaN(prev) ? fallback : clamp(prev);
             })();
@@ -565,8 +555,7 @@
                     if (advPrWeightRecovery || advAutoRegulation) return '2px solid #4CAF50';
                     if (showPlateauBuster || advFailedRetry) return '2px solid #ff9500';
                 }
-                if (minimalistPrTracking && minimalistPR) return '2px solid #4CAF50';
-                if (prRecommendation) return `2px solid ${prRecommendation.borderColor}`;
+                if (minimalistPR) return '2px solid #4CAF50';
                 return undefined;
             })();
 
@@ -652,12 +641,7 @@
                     : advPlateauDecrement ? { cls: 'flat', text: '-' + advPlateauDecrement.increment + ' lbs' }
                     : showPlateauBuster ? { cls: 'flat', text: 'Plateau buster' }
                     : null)
-                : minimalistPrTracking
-                ? (minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
-                    : null)
-                : prRecommendation
-                ? { cls: prRecommendation.type === 'strength' ? 'up' : 'flat',
-                    text: prRecommendation.message }
+                : minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
                 : null;
 
             // What the hero shows as the rep target: whatever the field below it
