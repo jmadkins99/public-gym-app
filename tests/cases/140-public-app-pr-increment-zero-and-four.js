@@ -98,7 +98,7 @@ async function read(page, id) {
 
             const zero = await read(page, ZERO);
             eq(zero.weight, '100', `${flag}: increment 0 holds the weight`);
-            eq(zero.tag, null, `${flag}: increment 0 has no tag, plateau banner or recommendation`);
+            eq(zero.tag, '+1 rep', `${flag}: increment 0 has only the +1 rep chip, no +N lbs, plateau banner or recommendation`);
 
             const four = await read(page, FOUR);
             eq(four.weight, '108', `${flag}: 4 on a two-sided machine steps by 8`);

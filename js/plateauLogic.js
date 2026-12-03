@@ -74,6 +74,37 @@
             };
         }
 
+        // The Rep target: the reps a client is chasing this session, in one
+        // place for the card's reps control, its big "x N reps" line and the
+        // "+1 rep" chip. Every non-advanced mode reads it.
+        //
+        //   - `repsRange` is the dropdown's range (min is one below the goal
+        //     min, the failed-set bottom), or null when there is no range.
+        //   - `previous` is last session's entry for the exercise, the same one
+        //     the "Last:" line reads.
+        //   - `weightGoesUp` is true when the weight bump (getMinimalistPR)
+        //     applies: the heavier weight starts the range over at its min.
+        //
+        // Returns { reps, plusOne }. `reps` is a string ('' when there is
+        // nothing to suggest). `plusOne` is true only when the target is
+        // exactly last reps plus one: a first session, a weight bump, or a
+        // target that exists only because clamping pulled it into a changed
+        // range is not progress at the same weight, so it gets no chip.
+        function getRepTarget(exercise, repsRange, previous, weightGoesUp) {
+            const lastReps = parseInt(previous && previous.reps);
+            const hasLast = !isNaN(lastReps);
+            const goalMin = Number(exercise && exercise.minReps);
+            if (!repsRange) {
+                if (weightGoesUp) return { reps: goalMin >= 1 ? String(goalMin) : '', plusOne: false };
+                return hasLast ? { reps: String(lastReps + 1), plusOne: true } : { reps: '', plusOne: false };
+            }
+            const clamp = (n) => Math.min(repsRange.max, Math.max(repsRange.min, n));
+            const rangeMin = clamp(goalMin >= 1 ? goalMin : repsRange.min);
+            if (weightGoesUp || !hasLast) return { reps: String(rangeMin), plusOne: false };
+            const target = clamp(lastReps + 1);
+            return { reps: String(target), plusOne: target === lastReps + 1 };
+        }
+
         // Fewest consecutive improvements that earn a badge. One: a single
         // session that beats the one before it is the smallest thing worth
         // calling a streak, and the baseline it beat is not counted.

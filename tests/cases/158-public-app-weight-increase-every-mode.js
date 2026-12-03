@@ -8,7 +8,8 @@
 // prTracking tags ("Strength Gains Detected", "Technique Opportunity
 // Detected") are gone after the histories that used to produce them (a top-of-
 // range session and a Failed set). An increment-0 exercise and a cable stack at
-// its top (Jessi) get no increase and no chip in every mode.
+// its top (Jessi) get no increase and no +N lbs chip in every mode (ticket 56
+// gives the first two the +1 rep chip, the cable stack none).
 //
 // To verify this is real: gate the weight increase back to
 // minimalistPrTracking only (ExerciseCard's showMinimalistPR). The prTracking
@@ -125,12 +126,12 @@ const cardText = (page) => page.evaluate(() => {
             const fail = await readDeckCard(page, NAMES[FAIL]);
             const failTag = await cardText(page);
             eq(fail.weightValue, '100', `${mode}: a Failed set keeps the weight`);
-            eq(failTag.tag, null, `${mode}: and gets no tag`);
+            eq(failTag.tag, '+1 rep', `${mode}: and gets the +1 rep chip, never a +N lbs one`);
 
             const zero = await readDeckCard(page, NAMES[ZERO]);
             const zeroTag = await cardText(page);
             eq(zero.weightValue, '100', `${mode}: increment 0 never raises the weight`);
-            eq(zeroTag.tag, null, `${mode}: and has no chip`);
+            eq(zeroTag.tag, '+1 rep', `${mode}: and has the +1 rep chip, never a +N lbs one`);
 
             const cable = await readDeckCard(page, NAMES[CABLE]);
             const cableTag = await cardText(page);

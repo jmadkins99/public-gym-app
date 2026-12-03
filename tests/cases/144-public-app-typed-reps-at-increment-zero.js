@@ -2,8 +2,8 @@
 // ----------------------
 // Typed reps at PR increment 0 (spec 16, F8). An exercise at 0 has no rep
 // range, so:
-//   1. Its card shows a whole-number box pre-filled with last session's reps
-//      (12, outside any range) instead of the Reps dropdown. An exercise at a
+//   1. Its card shows a whole-number box pre-filled with the Rep target, last session's
+//      reps plus one (13 after 12, outside any range) instead of the Reps dropdown. An exercise at a
 //      real step on the same Ian-style client (repsDropdown 5-8) still shows
 //      the dropdown, 4-8.
 //   2. LOG saves the typed reps (3, below Ian's dropdown bottom of 5) stamped
@@ -181,7 +181,7 @@ const verdicts = (page) => page.evaluate(() => ({
         await selectDeckDay(page, 1);
 
         const zero = await readReps(page, ZERO);
-        eq(zero.box, { type: 'number', value: '12' }, '1: the 0 card shows a number box pre-filled with last reps');
+        eq(zero.box, { type: 'number', value: '13' }, '1: the 0 card shows a number box pre-filled with the Rep target, last reps plus one');
         eq(zero.options, null, '1: and no Reps dropdown');
         const ranged = await readReps(page, RANGED);
         eq(ranged.box, null, '1: an exercise at a real step has no typed box');
