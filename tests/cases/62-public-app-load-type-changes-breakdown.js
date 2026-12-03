@@ -201,8 +201,8 @@ async function savedLoadType(page, exerciseName) {
 
         await setLoadType(page, 'Kelso Shrugs', 'pin');
         text = await readBreakdown(page, 'Kelso Shrugs', '200');
-        contains(text, 'Warmup 1' + '70%' + '140 lbs',
-            'set to a pin stack, it renders the pin shape — the choice beats the name rule');
+        ok(!/Warmup/.test(text) && !/70%/.test(text),
+            'set to a pin stack, it drops the plate warmup rows — the choice beats the name rule');
         ok(!/\/side/.test(text), 'still no per-side line as a stack');
 
         eq(await savedLoadType(page, 'Kelso Shrugs'), 'pin',
@@ -219,8 +219,8 @@ async function savedLoadType(page, exerciseName) {
         // to 30 (the exact-halfway case case 28 pins). 200 keeps this case about
         // the load type rather than about rounding.
         text = await readBreakdown(page, CUSTOM, '200');
-        contains(text, 'Warmup 1' + '70%' + '140 lbs',
-            'an unrecognised custom exercise defaults to a plain pin stack');
+        ok(!/Warmup/.test(text) && !/70%/.test(text),
+            'an unrecognised custom exercise defaults to a plain pin stack, with no warmup rows');
         ok(!/\/side/.test(text), 'and not to any plate shape');
 
         await setLoadType(page, CUSTOM, 'plate-two-sided');
