@@ -9,7 +9,7 @@
         //
         // Three tracking modes read these, and a client has at most one:
         //   prTracking          getPRTrackingRecommendation
-        //   minimalistPrTracking getMinimalistPR / Stagnation / getPRStreak
+        //   minimalistPrTracking getMinimalistPR / getPRStreak
         //   advancedPrTracking   the five plateau-buster helpers
         // Helper function to check for PR tracking recommendations
         function getPRTrackingRecommendation(exerciseId, workoutHistory) {
@@ -73,8 +73,7 @@
 
         // ── Minimalist PR tracking helpers ────────────────────────────────────────
         // Mirrors the personal-app's simple mode: auto-increment when the last
-        // session hit maxReps, plus a "Plateau detected" flag after six
-        // identical sessions. No downweight.
+        // session hit maxReps. No downweight.
 
         // The weight one PR bump above `lastWeight` and the real jump to it, or
         // null when a cable stack exercise has nothing heavier to make. The
@@ -134,40 +133,6 @@
                 lastReps: previousExercise.reps,
                 increment: bump.increment
             };
-        }
-
-        // Six, as in the personal app (b5bda0c). Three flagged too eagerly: a
-        // lift can sit at one weight for three sessions on the way to the top
-        // of its range, and that is progress rather than a plateau.
-        const STAGNATION_SESSIONS = 6;
-
-        function getMinimalistStagnation(exerciseId, workoutHistory) {
-            if (!workoutHistory || workoutHistory.length < STAGNATION_SESSIONS) return null;
-
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            const recent = workoutHistory
-                .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
-                    if (workoutDate > today) return false;
-                    if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
-                    const exercise = w.exercises.find(e => e.id === exerciseId);
-                    if (!exercise) return false;
-                    if (!exercise.reps || !exercise.weight) return false;
-                    if (exercise.reps === 'NA' || exercise.weight === 'NA') return false;
-                    return true;
-                })
-                .sort((a, b) => new Date(b.date) - new Date(a.date))
-                .slice(0, STAGNATION_SESSIONS);
-
-            if (recent.length < STAGNATION_SESSIONS) return null;
-
-            const exercises = recent.map(w => w.exercises.find(e => e.id === exerciseId));
-            const first = exercises[0];
-            const allSame = exercises.every(e => e.weight === first.weight && e.reps === first.reps);
-            return allSame ? { weight: first.weight, reps: first.reps } : null;
         }
 
         // Fewest consecutive improvements that earn a badge. One: a single
@@ -395,7 +360,7 @@
             return streak;
         }
 
-        // The mirror image of getMinimalistStagnation: how many consecutive
+        // How many consecutive
         // times this lift has moved *forward*. Same history walk, no slice —
         // a streak has no ceiling. Renders as the gold-outline flame pill in the
         // exercise header.

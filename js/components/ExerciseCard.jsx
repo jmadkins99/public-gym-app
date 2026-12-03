@@ -145,9 +145,6 @@
             // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
             const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
             const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
-            const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
-            // Sitting at the cable stack's top is the ceiling, not a plateau.
-            const minimalistStagnation = rawStagnation && isAtCableTop(prExercise, rawStagnation.weight) ? null : rawStagnation;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
@@ -659,7 +656,6 @@
                     : null)
                 : minimalistPrTracking
                 ? (minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
-                    : minimalistStagnation ? { cls: 'flat', text: 'Plateau detected' }
                     : null)
                 : prRecommendation
                 ? { cls: prRecommendation.type === 'strength' ? 'up' : 'flat',
