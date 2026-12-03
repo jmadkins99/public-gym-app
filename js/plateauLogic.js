@@ -96,7 +96,10 @@
             const goalMin = Number(exercise && exercise.minReps);
             if (!repsRange) {
                 if (weightGoesUp) return { reps: goalMin >= 1 ? String(goalMin) : '', plusOne: false };
-                return hasLast ? { reps: String(lastReps + 1), plusOne: true } : { reps: '', plusOne: false };
+                // A legacy row can hold reps of -1 or less: last plus one is
+                // then below 1, which no set can be, so the box stays empty.
+                return hasLast && lastReps + 1 >= 1
+                    ? { reps: String(lastReps + 1), plusOne: true } : { reps: '', plusOne: false };
             }
             const clamp = (n) => Math.min(repsRange.max, Math.max(repsRange.min, n));
             const rangeMin = clamp(goalMin >= 1 ? goalMin : repsRange.min);

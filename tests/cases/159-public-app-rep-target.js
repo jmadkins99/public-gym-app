@@ -19,13 +19,20 @@
 //
 //   - a blank rep range with a positive increment: the typed box holds last
 //     plus one and carries the highlight marker
+//   - an untouched LOG on that blank-range card records the Rep target (7)
+//   - a legacy last-session row with reps -1 leaves the box empty, and an
+//     untouched LOG, a typed 0 and a typed 7.5 on a blank-range card all
+//     refuse to save (a typed box takes a whole number of 1 or more)
 //   - the mode matrix runs on configs without Jessi's stamp; only the cable
 //     stack scenario carries it
 //
 // To verify this is real: make getRepTarget's last-plus-one branch return
 // lastReps (the old carry-over default). The +1 rep cases fail. Or drop the
 // clamp in it (`const target = clamp(lastReps + 1)` -> `lastReps + 1`): the
-// changed-range case reads outside the dropdown.
+// changed-range case reads "x 8 reps" with a +1 rep chip while the select
+// shows 9. Or drop the `lastReps + 1 >= 1` guard: the -1 case fills 0. Or
+// limit the whole-number check in App.jsx's logExercise to increment 0: the
+// blank-range 7.5 and 0 saves go through.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -37,11 +44,11 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const NS = 'gym-local:';
 const IDS = {
     up: 'x-up', top: 'x-top', fail: 'x-fail', fresh: 'x-fresh',
-    zero: 'x-zero', zeroNew: 'x-zero-new', cable: 'x-cable', range: 'x-range', blank: 'x-blank',
+    zero: 'x-zero', zeroNew: 'x-zero-new', cable: 'x-cable', range: 'x-range', blank: 'x-blank', neg: 'x-neg',
 };
 const NAMES = {
     up: 'Up Press', top: 'Top Press', fail: 'Failed Row', fresh: 'Fresh Lift',
-    zero: 'Zero Curl', zeroNew: 'Zero New', cable: 'Cable Fly', range: 'Range Raise', blank: 'Blank Range',
+    zero: 'Zero Curl', zeroNew: 'Zero New', cable: 'Cable Fly', range: 'Range Raise', blank: 'Blank Range', neg: 'Legacy Neg',
 };
 
 const daysAgo = (n) => {
@@ -66,6 +73,7 @@ function config(extra) {
             mk('range', 7, { minReps: 10, maxReps: 12 }),
             // A positive increment with no rep range: a free-type box.
             mk('blank', 8, { minReps: undefined, maxReps: undefined }),
+            mk('neg', 9, { minReps: undefined, maxReps: undefined }),
         ] },
         ...extra,
     };
@@ -89,6 +97,8 @@ const HISTORY = [workoutEntry({
         row('zero', '100', '12', { minReps: undefined, maxReps: undefined }),
         row('cable', '84.5', '8'),
         row('blank', '45', '6', { minReps: undefined, maxReps: undefined }),
+        // A legacy row with reps -1: last plus one is 0, which is no target.
+        row('neg', '45', '-1', { minReps: undefined, maxReps: undefined }),
         // Logged under 6-8; Settings has since moved the range to 10-12.
         row('range', '50', '7'),
     ],
@@ -113,6 +123,15 @@ const read = async (page, key) => {
             options: reps.tagName === 'SELECT' ? Array.from(reps.options).map(o => o.value) : null,
         };
     }, ACTIVE);
+};
+
+const typeReps = async (page, value) => {
+    await page.evaluate((sel, v) => {
+        const input = document.querySelector(sel + ' input[data-field="reps"]');
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, ACTIVE, value);
+    await new Promise(r => setTimeout(r, 200));
 };
 
 const savedReps = (page, id) => page.evaluate((ns, id) => {
@@ -188,10 +207,26 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
                 [false, '7', '+1 rep', '× 7 reps', true],
                 `${mode}: a blank range holds last plus one in the typed box, highlighted`);
 
+            // An untouched LOG records the target from the box itself.
+            await logCard(page);
+            eq(await savedReps(page, IDS.blank), { weight: '45', reps: '7' },
+                `${mode}: an untouched LOG on a blank range records the Rep target`);
+
+            const neg = await read(page, 'neg');
+            eq([neg.isSelect, neg.reps, neg.chip, neg.line], [false, '', null, '× — reps'],
+                `${mode}: a last of -1 leaves the typed box empty`);
+            await logCard(page);
+            eq(await savedReps(page, IDS.neg), null, `${mode}: an untouched LOG on the empty box saves nothing`);
+            for (const bad of ['0', '7.5']) {
+                await typeReps(page, bad);
+                await logCard(page);
+                eq(await savedReps(page, IDS.neg), null, `${mode}: a typed ${bad} on a blank range is refused`);
+            }
+
             const range = await read(page, 'range');
             eq(range.options, ['9', '10', '11', '12'], `${mode}: the changed range offers 9-12`);
-            eq([range.reps, range.chip], ['9', null],
-                `${mode}: a range changed since last time clamps into it, no chip`);
+            eq([range.reps, range.chip, range.line], ['9', null, '× 9 reps'],
+                `${mode}: a range changed since last time clamps into it, no chip, and the line agrees`);
 
             // The big line follows the control. Top Press holds 6; pick 7.
             await read(page, 'top');
