@@ -508,6 +508,18 @@
                 return previous?.weight || exercise.startingWeight || '';
             })();
 
+            // Reps dropdown, parity with the personal app's per-exercise
+            // dropdown: one below min reps up to max reps, see
+            // getRepsDropdownRange. Unlike the free-type field this ALWAYS has
+            // a value selected, so a one-tap LOG records it. Only the bottom
+            // feeds the PR logic (isFailedSet).
+            const repsRange = getRepsDropdownRange(exercise, repsDropdown);
+            // The Rep target (getRepTarget) is what the reps control starts on
+            // in every mode but advanced. The weight bump is read here even on
+            // a logged card, so a reload cannot change the target.
+            const weightGoesUp = !advancedPrTracking && isStandardOrBw
+                && !!(minimalistPR || (isLogged && getMinimalistPR(prExercise, workoutHistory)));
+            const repTarget = getRepTarget(exercise, repsRange, previous, weightGoesUp);
             const placeholderReps = (() => {
                 if (advancedPrTracking) {
                     if (advPrWeightRecovery?.reps) return advPrWeightRecovery.reps;
@@ -518,34 +530,19 @@
                     if (previous?.reps) return String(parseInt(previous.reps) + 1);
                     return '';
                 }
-                if (noBump && previous?.reps) return String(previous.reps);
-                if ((minimalistPrTracking || prTracking || minimalistPR) && previous?.reps) {
-                    return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
-                        ? (exercise.minReps || 0).toString()
-                        : Math.max(parseInt(previous.reps) + 1, exercise.minReps || 0).toString();
-                }
-                return previous?.reps || '';
+                return repTarget.reps;
             })();
-
-            // Reps dropdown, parity with the personal app's per-exercise
-            // dropdown: one below min reps up to max reps, see
-            // getRepsDropdownRange. Unlike the free-type field this ALWAYS has
-            // a value selected, so a one-tap LOG records it. After a weight
-            // bump (the minimalist PR) the
-            // target resets to the bottom of the goal range for the new
-            // heavier load; otherwise last session's reps carry over, clamped
-            // into the dropdown range. First-ever session falls back the same
-            // way. Only the bottom feeds the PR logic (isFailedSet).
-            const repsRange = getRepsDropdownRange(exercise, repsDropdown);
             const repsDropdownOptions = repsRange
                 ? Array.from({ length: repsRange.max - repsRange.min + 1 },
                              (_, i) => String(repsRange.min + i))
                 : null;
             const repsDropdownDefault = (() => {
                 if (!repsRange) return '';
+                if (!advancedPrTracking) return repTarget.reps;
+                // Advanced mode keeps its own reps logic: last session's
+                // reps, clamped into the dropdown range.
                 const clamp = (n) => String(Math.min(repsRange.max, Math.max(repsRange.min, n)));
                 const fallback = clamp(exercise.minReps || repsRange.min);
-                if (minimalistPR) return fallback;
                 const prev = parseInt(previous?.reps);
                 return isNaN(prev) ? fallback : clamp(prev);
             })();
@@ -642,12 +639,14 @@
                     : showPlateauBuster ? { cls: 'flat', text: 'Plateau buster' }
                     : null)
                 : minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
+                : repTarget.plusOne ? { cls: 'up', text: '+1 rep' }
                 : null;
 
             // What the hero shows as the rep target: whatever the field below it
             // is actually going to log, so the two can never disagree.
             const typedReps = usesTypedReps(exercise);
-            const typedRepsValue = data.reps !== undefined ? data.reps : (previous?.reps || '');
+            const typedRepsValue = data.reps !== undefined ? data.reps
+                : advancedPrTracking ? (previous?.reps || '') : repTarget.reps;
             const heroReps = typedReps ? typedRepsValue
                 : data.reps !== undefined ? data.reps
                 : (repsDropdownOptions ? repsDropdownDefault : (placeholderReps || ''));
@@ -677,7 +676,7 @@
                             <div className="hero-weight">
                                 {stdWeightValue || '—'}<span className="hero-unit">lbs</span>
                             </div>
-                            <div className="hero-reps">× {heroReps}</div>
+                            <div className="hero-reps">× {heroReps || '—'} reps</div>
                             {heroTag ? (
                                 <div className={'hero-tag ' + heroTag.cls}>{heroTag.text}</div>
                             ) : null}

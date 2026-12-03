@@ -1,8 +1,8 @@
 // What this test covers
 // ----------------------
 // The "Plateau detected" tag is gone: a minimalist client whose exercise
-// repeats the same weight and reps for 3, 5 or 6 sessions in a row sees no
-// tag on the revealed card, however long the run.
+// repeats the same weight and reps for 3, 5 or 6 sessions in a row sees
+// only the +1 rep chip on the revealed card, however long the run.
 //
 // Three exercises, each at the same 100 x 6 (inside the 5-8 range, so no
 // weight bump competes for the tag), with runs of 3, 5 and 6 sessions.
@@ -86,9 +86,9 @@ async function heroTag(page, id) {
         await waitForApp(page);
         await selectDeckDay(page, 1);
 
-        eq(await heroTag(page, IDS.three), null, 'three identical sessions show no tag');
-        eq(await heroTag(page, IDS.five), null, 'five identical sessions show no tag');
-        eq(await heroTag(page, IDS.six), null, 'six identical sessions show no "Plateau detected" tag');
+        eq(await heroTag(page, IDS.three), '+1 rep', 'three identical sessions show only the +1 rep chip');
+        eq(await heroTag(page, IDS.five), '+1 rep', 'five identical sessions show only the +1 rep chip');
+        eq(await heroTag(page, IDS.six), '+1 rep', 'six identical sessions show the +1 rep chip, not "Plateau detected"');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: no plateau tag after any run of identical sessions.');

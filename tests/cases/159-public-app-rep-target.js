@@ -1,0 +1,210 @@
+// What this test covers
+// ----------------------
+// Spec 52, ticket 56: the revealed weighted card shows the Rep target, for a
+// minimalist, a prTracking and a no-mode client alike. Read off the card: the
+// large "x N reps" line, the chip, the weight box and the reps control.
+//
+//   - last 6 on a 6-8 range: reps control 7, "+1 rep" chip, and an untouched
+//     LOG records 7 at the same weight
+//   - last at the range's max: the weight goes up, reps at the min, "+N lbs"
+//     chip and no "+1 rep" chip
+//   - a Failed set (5, one below the min): the min with "+1 rep"
+//   - no history: the min, no chip
+//   - PR increment 0 (typed box): last plus one with a "+1 rep" chip; no
+//     history leaves the box empty
+//   - Jessi's cable stack at its top, max reached: the max, no chip
+//   - a range changed in Settings since last session: a target inside the new
+//     range, no chip
+//   - the large reps line follows the reps control when it is changed
+//
+// To verify this is real: make getRepTarget's last-plus-one branch return
+// lastReps (the old carry-over default). The +1 rep cases fail. Or drop the
+// clamp in it: the changed-range case reads outside the dropdown.
+
+const { start } = require('../lib/server');
+const { launch, attachConsole, waitForApp } = require('../lib/browser');
+const { goToCard, revealCard, selectDeckDay, logCard, ACTIVE } = require('../lib/deck');
+const { seedPublicApp, workoutEntry } = require('../lib/state');
+const { eq } = require('../lib/assert');
+const { PUBLIC_APP_ROOT } = require('../lib/paths');
+
+const NS = 'gym-local:';
+const IDS = {
+    up: 'x-up', top: 'x-top', fail: 'x-fail', fresh: 'x-fresh',
+    zero: 'x-zero', zeroNew: 'x-zero-new', cable: 'x-cable', range: 'x-range',
+};
+const NAMES = {
+    up: 'Up Press', top: 'Top Press', fail: 'Failed Row', fresh: 'Fresh Lift',
+    zero: 'Zero Curl', zeroNew: 'Zero New', cable: 'Cable Fly', range: 'Range Raise',
+};
+
+const daysAgo = (n) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - n);
+    return d.toISOString();
+};
+
+function config(extra) {
+    const mk = (key, order, more) => ({
+        id: IDS[key], name: NAMES[key], category: 'Push', order, typeId: 'standard', sets: 1,
+        minReps: 6, maxReps: 8, loadType: 'pin', increment: 5, ...more,
+    });
+    return {
+        version: 2,
+        categories: ['Push'],
+        days: { 1: [
+            mk('up', 0), mk('top', 1), mk('fail', 2), mk('fresh', 3),
+            mk('zero', 4, { increment: 0 }), mk('zeroNew', 5, { increment: 0 }),
+            mk('cable', 6, { increment: 2.5, cableStack: true }),
+            mk('range', 7, { minReps: 10, maxReps: 12 }),
+        ] },
+        ...extra,
+    };
+}
+
+const SCHEDULE = {
+    version: 2,
+    workoutDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
+    totalWorkoutDays: 1,
+    scheduleIsExplicit: true,
+};
+
+const row = (key, weight, reps, more) => ({ id: IDS[key], name: NAMES[key], weight, reps, ...more });
+const HISTORY = [workoutEntry({
+    date: daysAgo(3), day: 1,
+    exercises: [
+        row('up', '45', '6'),
+        row('top', '100', '8'),
+        row('fail', '100', '5'),
+        row('zero', '100', '12', { minReps: undefined, maxReps: undefined }),
+        row('cable', '84.5', '8'),
+        // Logged under 6-8; Settings has since moved the range to 10-12.
+        row('range', '50', '7'),
+    ],
+})];
+
+// Everything the card says about the Rep target, read off the active card.
+const read = async (page, key) => {
+    await goToCard(page, NAMES[key]);
+    await revealCard(page);
+    return page.evaluate((sel) => {
+        const slot = document.querySelector(sel);
+        const chip = slot.querySelector('.hero-tag');
+        const reps = slot.querySelector('[data-field="reps"]');
+        const weight = slot.querySelector('input[inputmode="decimal"]');
+        return {
+            line: slot.querySelector('.hero-reps').textContent.trim(),
+            chip: chip ? chip.textContent.trim() : null,
+            weight: weight.value,
+            reps: reps.value,
+            isSelect: reps.tagName === 'SELECT',
+            options: reps.tagName === 'SELECT' ? Array.from(reps.options).map(o => o.value) : null,
+        };
+    }, ACTIVE);
+};
+
+const savedReps = (page, id) => page.evaluate((ns, id) => {
+    const hist = JSON.parse(localStorage.getItem(ns + 'gymWorkoutHistory') || '[]');
+    for (const w of hist) {
+        if (!w.exercises) continue;
+        const ex = w.exercises.find(e => e.id === id && e.loggedAt);
+        if (ex) return { weight: ex.weight, reps: ex.reps };
+    }
+    return null;
+}, NS, id);
+
+(async () => {
+    const server = await start({ root: PUBLIC_APP_ROOT });
+    const browser = await launch();
+    try {
+        const page = await browser.newPage();
+        const errors = attachConsole(page);
+        await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
+
+        await seedPublicApp(page, { exerciseConfig: config({}), schedule: SCHEDULE, workoutHistory: null });
+        await page.reload({ waitUntil: 'networkidle0' });
+        await waitForApp(page);
+        const REV = await page.evaluate(() => JESSI_SPLIT_REVISION);
+
+        const modes = {
+            minimalist: { minimalistPrTracking: true },
+            prTracking: { prTracking: true },
+            'no mode': {},
+        };
+
+        for (const [mode, flags] of Object.entries(modes)) {
+            // The cable stack only counts under Jessi's stamp, so every mode
+            // carries it (the stamp changes nothing else on these cards).
+            await seedPublicApp(page, {
+                exerciseConfig: config({ ...flags, splitRevision: REV }),
+                schedule: SCHEDULE, workoutHistory: HISTORY,
+            });
+            await page.evaluate((ns) => {
+                localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
+                localStorage.setItem(ns + 'hasSeenTutorial', 'true');
+            }, NS);
+            await page.reload({ waitUntil: 'networkidle0' });
+            await waitForApp(page);
+            await selectDeckDay(page, 1);
+
+            const top = await read(page, 'top');
+            eq([top.weight, top.reps, top.chip, top.line],
+                ['105', '6', '+5 lbs', '× 6 reps'],
+                `${mode}: at the max the weight goes up, reps to the min, +N lbs and no +1 rep`);
+
+            const fail = await read(page, 'fail');
+            eq([fail.weight, fail.reps, fail.chip], ['100', '6', '+1 rep'],
+                `${mode}: a Failed set opens at the min with +1 rep`);
+
+            const fresh = await read(page, 'fresh');
+            eq([fresh.reps, fresh.chip], ['6', null], `${mode}: no history opens at the min, no chip`);
+
+            const zero = await read(page, 'zero');
+            eq([zero.isSelect, zero.reps, zero.chip, zero.line, zero.weight],
+                [false, '13', '+1 rep', '× 13 reps', '100'],
+                `${mode}: increment 0 gives last plus one in the typed box`);
+
+            const zeroNew = await read(page, 'zeroNew');
+            eq([zeroNew.isSelect, zeroNew.reps, zeroNew.chip], [false, '', null],
+                `${mode}: increment 0 with no history leaves the box empty`);
+
+            const cable = await read(page, 'cable');
+            eq([cable.weight, cable.reps, cable.chip], ['84.5', '8', null],
+                `${mode}: the cable stack at its top opens at the max, no chip`);
+
+            const range = await read(page, 'range');
+            eq(range.options, ['9', '10', '11', '12'], `${mode}: the changed range offers 9-12`);
+            eq([range.reps, range.chip], ['9', null],
+                `${mode}: a range changed since last time clamps into it, no chip`);
+
+            // The big line follows the control. Top Press holds 6; pick 7.
+            await read(page, 'top');
+            await page.select(ACTIVE + ' select[data-field="reps"]', '7');
+            await new Promise(r => setTimeout(r, 200));
+            const followed = await read(page, 'top');
+            eq([followed.reps, followed.line], ['7', '× 7 reps'],
+                `${mode}: the reps line follows the control`);
+
+            // Last: 45 x 6 -> 45 x 7 with +1 rep, and an untouched LOG records 7.
+            const up = await read(page, 'up');
+            eq([up.weight, up.reps, up.chip, up.line, up.options],
+                ['45', '7', '+1 rep', '× 7 reps', ['5', '6', '7', '8']],
+                `${mode}: 45 x 6 opens at 45 x 7 with +1 rep`);
+            await logCard(page);
+            eq(await savedReps(page, IDS.up), { weight: '45', reps: '7' },
+                `${mode}: an untouched LOG records the Rep target`);
+        }
+
+        eq(errors, [], 'no console errors');
+        console.log('PASS: the card shows the Rep target in every tracking mode');
+    } finally {
+        await browser.close();
+        await server.stop();
+    }
+})().catch(err => {
+    console.error('FAIL:', err.message);
+    if (err.stack) console.error(err.stack);
+    process.exit(1);
+});

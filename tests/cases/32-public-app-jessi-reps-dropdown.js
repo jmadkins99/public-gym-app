@@ -12,7 +12,7 @@
 //      coach preset writes) and loading leaves it as it is.
 //   2. The Reps field is a <select> with exactly 5/6/7/8.
 //   3. Defaulting, parity with the personal app:
-//        prev 7            -> carries over 7
+//        prev 7            -> Rep target 8 (last plus one)
 //        prev 8 (>=maxReps)-> weight bump, reps reset to 6 (goal floor)
 //        prev 4 (legacy)   -> clamped up to 5
 //        no history        -> 6
@@ -116,7 +116,7 @@ async function readReps(page, name) {
         const carry = await readReps(page, 'Chest Flies');
         ok(carry && carry.isSelect, 'Reps is a <select>, not a free-type input');
         eq(carry.options, ['5', '6', '7', '8'], 'dropdown offers exactly 5-8');
-        eq(carry.value, '7', 'prev 7 carries over unchanged');
+        eq(carry.value, '8', 'prev 7 opens on the Rep target, 8');
 
         const pr = await readReps(page, 'Incline Chest Press');
         eq(pr.value, '6',
@@ -149,7 +149,7 @@ async function readReps(page, name) {
             return ex ? { reps: ex.reps, weight: ex.weight, maxReps: ex.maxReps } : null;
         });
         ok(saved, 'a new session entry was written for Chest Flies');
-        eq(saved.reps, '7', 'one-tap LOG persisted the pre-selected 7 reps');
+        eq(saved.reps, '8', 'one-tap LOG persisted the pre-selected Rep target, 8');
         ok(saved.weight && saved.weight !== '', 'one-tap LOG also captured the auto-filled weight');
 
         // 5. Goal range untouched.

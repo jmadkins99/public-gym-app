@@ -1757,9 +1757,12 @@
         }
 
         .hero-reps {
-            margin-top: 4px;
-            font-size: 19px;
-            font-weight: 600;
+            /* Roughly two thirds of .hero-weight's size: the Rep target is
+               read as clearly as the weight. */
+            margin-top: 6px;
+            font-size: clamp(30px, min(12.5vw, 8vh), 56px);
+            font-weight: 700;
+            line-height: 1.05;
             color: var(--accent-muted);
         }
 
