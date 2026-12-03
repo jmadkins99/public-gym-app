@@ -23,7 +23,10 @@
 //
 // To verify this is real: make getRepsDropdownRange always return
 // repsDropdown — assertions 2 and 6 fail. Or drop the repsFloor branch
-// from isFailedSet — assertion 5 fails.
+// from isFailedSet — assertion 5 fails. Default the dropdown to the previous
+// reps instead of the Rep target (prev 9 -> 10) or to the range's min after a
+// bump and the value assertions fail ("opens on the Rep target" at 10, the
+// bump resetting to 8, a first session starting at min reps).
 
 const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');

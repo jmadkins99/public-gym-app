@@ -9,10 +9,14 @@
 // any more (see the note above gympinCalculatePinStackBreakdown), so that
 // half calls the calculation directly with a capped config.
 //
-// To verify this test is real: put the two `pinRow('Warmup N', ...)` lines
-// back into the pin-stack branch of renderBreakdown in ExerciseCard.jsx; the
-// pin card assertions fail. Restore the warmup fields in
-// gympinCalculatePinStackBreakdown and the calculation assertions fail.
+// To verify this test is real: restore the Warmup rows on pin cards, which
+// takes BOTH the two `pinRow('Warmup N', ...)` lines in the pin-stack branch
+// of renderBreakdown in ExerciseCard.jsx AND the warmup1/warmup2 fields in
+// gympinCalculatePinStackBreakdown; the pin card assertions and the
+// calculation key assertions fail. (The card lines alone render nothing,
+// since the calculation hands them no warmup sets, so that half is not a
+// break this case can or should catch.) Change the overflow plates (say 45s
+// only) and the exact-plates assertion fails.
 
 const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
@@ -79,8 +83,9 @@ async function readCard(page, name, weight) {
         eq(Object.keys(calc.capped), ['topSet'], 'a capped calculation returns only the top set');
         eq(calc.capped.topSet.overflow, true, 'a weight past the cap overflows');
         eq(calc.capped.topSet.pinWeight, 200, 'the overflow top set sits at the pin cap');
-        ok(calc.capped.topSet.plates && Object.keys(calc.capped.topSet.plates).length > 0,
-            'the overflow top set carries the plates to add');
+        eq(calc.capped.topSet.plates, { 45: 1, 5: 1 },
+            'the overflow top set carries exactly the plates for the 50 lbs past the cap');
+        eq(calc.capped.topSet.totalWeight, 250, 'and its total load is the exact 250');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: pin cards drop their warmups; plate cards keep theirs.');

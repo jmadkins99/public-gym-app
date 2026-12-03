@@ -19,6 +19,9 @@
 //
 // To verify this test is real: make usesTypedReps return false (1, 2, 4 and 5
 // fail); drop the `repsFloor === null` line in isFailedSet (2 and 6 fail).
+// Pre-fill the typed box with the last reps instead of the Rep target (last
+// reps plus one, 13) and assertion 1's value fails; show the +N lbs chip or
+// drop the +1 rep chip at 0 and the chip assertions fail.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
