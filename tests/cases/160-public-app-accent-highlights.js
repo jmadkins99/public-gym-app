@@ -17,7 +17,10 @@
 //
 // To verify this is real: make the weight-matches check always true. The edit
 // cases see a chip and a marker that should be gone. Or drop the reps marker:
-// the +1 rep case reads no marker on the reps box.
+// the +1 rep case reads no marker on the reps box. Or remove `:not(.error)`
+// from the highlight rule in css/styles.css (the errored box then paints as
+// the highlighted probe), or delete the `.input-field.error` rule (it then
+// paints as the plain probe): the error-paint case fails either way.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -171,15 +174,26 @@ const setWeight = async (page, value) => {
         await new Promise(r => setTimeout(r, 300));
         eq(await page.evaluate((sel) => {
             const reps = document.querySelector(sel + ' input[data-field="reps"]');
-            // A plain errored box (no marker) to compare the paint against.
-            const probe = document.createElement('input');
-            probe.className = 'input-field error';
-            reps.parentNode.appendChild(probe);
+            // Three probes to compare the paint against: a plain errored
+            // box, a plain box, and a highlighted box that is not errored.
+            const mkProbe = (cls, mark) => {
+                const p = document.createElement('input');
+                p.className = cls;
+                if (mark) p.setAttribute('data-highlight', 'true');
+                reps.parentNode.appendChild(p);
+                return p;
+            };
+            const errProbe = mkProbe('input-field error', false);
+            const plainProbe = mkProbe('input-field', false);
+            const hiProbe = mkProbe('input-field', true);
+            const border = (el) => getComputedStyle(el).borderTopColor;
             const out = [reps.classList.contains('error'), reps.hasAttribute('data-highlight'),
-                getComputedStyle(reps).borderTopColor === getComputedStyle(probe).borderTopColor];
-            probe.remove();
+                border(reps) === border(errProbe),
+                border(reps) !== border(plainProbe),
+                border(reps) !== border(hiProbe)];
+            errProbe.remove(); plainProbe.remove(); hiProbe.remove();
             return out;
-        }, ACTIVE), [true, true, true], 'an errored suggested reps box paints as an error, not as a highlight');
+        }, ACTIVE), [true, true, true, true, true], 'an errored suggested reps box paints as an error, not as a highlight');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: hints follow the suggestion and the weight box');
