@@ -30,7 +30,10 @@
 // To verify this is real: delete the `if (!data.reps)` capture block from
 // logExercise — assertion 4 fails (reps never persist on a one-tap LOG).
 // Or change the dropdown's option range in ExerciseCard — assertion 2 fails
-// with the wrong option list.
+// with the wrong option list. Open the dropdown on the previous reps instead
+// of the Rep target (the previous reps plus one, 8 after a 7) and the
+// "opens on the Rep target" assertions fail; default a first session to
+// anything but the goal floor and the first-session assertion fails.
 
 const path = require('path');
 const { start } = require('../lib/server');

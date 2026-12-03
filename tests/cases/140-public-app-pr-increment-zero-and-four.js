@@ -8,7 +8,9 @@
 // way, so minimalistPrTracking, prTracking and no mode are all checked.
 //
 // To verify this test is real: remove the isNoBump guards. The 0 exercise
-// shows a "+2.5"-style bump or a plateau/recommendation tag.
+// shows a "+2.5"-style bump chip and a held weight that grew. Break the
+// two-sided doubling and the 4 exercise stops at 104 / "+4 lbs". Change the
+// default increment or its chip text and the control's exact "+2.5 lbs" fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -105,7 +107,7 @@ async function read(page, id) {
             eq(four.tag, '+8 lbs', `${flag}: and the tag says +8 lbs`);
 
             const dflt = await read(page, DEFAULT);
-            ok(dflt.tag !== null, `${flag}: the control exercise still gets a tag`);
+            eq(dflt.tag, '+2.5 lbs', `${flag}: the control exercise (default increment) shows exactly +2.5 lbs`);
         }
 
         // 0 and 4 are saved as numbers and survive a reload.

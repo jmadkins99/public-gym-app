@@ -7,13 +7,18 @@
 // a "+N lbs" chip, and the reps dropdown at the range's min. The old
 // prTracking tags ("Strength Gains Detected", "Technique Opportunity
 // Detected") are gone after the histories that used to produce them (a top-of-
-// range session and a Failed set). An increment-0 exercise and a cable stack at
-// its top (Jessi) get no increase and no +N lbs chip in every mode (ticket 56
-// gives the first two the +1 rep chip, the cable stack none).
+// range session and a Failed set). An increment-0 exercise gets no increase and
+// no +N lbs chip in every mode (ticket 56 gives it the +1 rep chip). The mode
+// matrix runs on configs WITHOUT Jessi's splitRevision stamp, so a gate that
+// only Jessi's config passes stays red; the stamp is only on the separate
+// cable-stack scenario (a cable stack at its top gets no increase and no chip
+// in every mode), since the stack counts only for his stamped config.
 //
 // To verify this is real: gate the weight increase back to
 // minimalistPrTracking only (ExerciseCard's showMinimalistPR). The prTracking
-// and no-mode cards then read 100 with no chip, and this fails.
+// and no-mode cards then read 100 with no chip, and this fails. Gate it on
+// isJessiConfig instead and every unstamped mode fails the 105 / +5 lbs
+// assertions. Let the cable stack raise 84.5 and the cable scenario fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -37,7 +42,7 @@ const daysAgo = (n) => {
 
 const NAMES = { [TOP]: 'Top Press', [FAIL]: 'Failed Row', [ZERO]: 'Zero Curl', [CABLE]: 'Cable Fly' };
 
-function config(extra) {
+function config(extra, withCable) {
     const mk = (id, order, more) => ({
         id, name: NAMES[id], category: 'Push', order, typeId: 'standard', sets: 1,
         minReps: 6, maxReps: 8, loadType: 'pin', ...more,
@@ -49,7 +54,7 @@ function config(extra) {
             mk(TOP, 0, { increment: 5 }),
             mk(FAIL, 1, { increment: 5 }),
             mk(ZERO, 2, { increment: 0 }),
-            mk(CABLE, 3, { increment: 2.5, cableStack: true }),
+            ...(withCable ? [mk(CABLE, 3, { increment: 2.5, cableStack: true })] : []),
         ] },
         ...extra,
     };
@@ -103,10 +108,10 @@ const cardText = (page) => page.evaluate(() => {
         };
 
         for (const [mode, flags] of Object.entries(modes)) {
-            // The cable stack only counts for Jessi's stamped config, so the
-            // cable card is read under the stamp in every mode.
+            // No splitRevision stamp here: the matrix is every client's
+            // behaviour, not Jessi's.
             await seedPublicApp(page, {
-                exerciseConfig: config({ ...flags, splitRevision: REV }),
+                exerciseConfig: config({ ...flags }, false),
                 schedule: SCHEDULE, workoutHistory: HISTORY,
             });
             await page.evaluate((ns) => {
@@ -133,17 +138,34 @@ const cardText = (page) => page.evaluate(() => {
             eq(zero.weightValue, '100', `${mode}: increment 0 never raises the weight`);
             eq(zeroTag.tag, '+1 rep', `${mode}: and has the +1 rep chip, never a +N lbs one`);
 
-            const cable = await readDeckCard(page, NAMES[CABLE]);
-            const cableTag = await cardText(page);
-            eq(cable.weightValue, '84.5', `${mode}: the cable stack at its top keeps the weight`);
-            eq(cableTag.tag, null, `${mode}: and has no chip`);
-
-            for (const name of [NAMES[TOP], NAMES[FAIL], NAMES[ZERO], NAMES[CABLE]]) {
+            for (const name of [NAMES[TOP], NAMES[FAIL], NAMES[ZERO]]) {
                 await readDeckCard(page, name);
                 const { text } = await cardText(page);
                 eq(/Strength Gains|Technique Opportunity|Plateau/i.test(text), false,
                     `${mode}: ${name} shows no Strength Gains, Technique Opportunity or Plateau text`);
             }
+        }
+
+        // Cable-stack scenario: the stamp is Jessi's alone, so only here.
+        for (const [mode, flags] of Object.entries(modes)) {
+            await seedPublicApp(page, {
+                exerciseConfig: config({ ...flags, splitRevision: REV }, true),
+                schedule: SCHEDULE, workoutHistory: HISTORY,
+            });
+            await page.evaluate((ns) => {
+                localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
+                localStorage.setItem(ns + 'hasSeenTutorial', 'true');
+            }, NS);
+            await page.reload({ waitUntil: 'networkidle0' });
+            await waitForApp(page);
+            await selectDeckDay(page, 1);
+
+            const cable = await readDeckCard(page, NAMES[CABLE]);
+            const cableTag = await cardText(page);
+            eq(cable.weightValue, '84.5', `${mode}: the cable stack at its top keeps the weight`);
+            eq(cableTag.tag, null, `${mode}: and has no chip`);
+            eq(/Strength Gains|Technique Opportunity|Plateau/i.test(cableTag.text), false,
+                `${mode}: the cable card shows no Strength Gains, Technique Opportunity or Plateau text`);
         }
 
         eq(errors, [], 'no console errors');

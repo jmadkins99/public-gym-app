@@ -29,7 +29,9 @@
 //
 // To verify this test is real: make breakdownConfigFor ignore
 // resolveLoadType(exercise) and return getWeightBreakdownConfig(exercise.name)
-// directly. Both halves fail.
+// directly. Both halves fail. Make renderBreakdown return null for a pin
+// stack and the breakdown-panel assertions fail (the no-Warmup text checks
+// alone would still pass).
 
 const path = require('path');
 const { start } = require('../lib/server');
@@ -148,6 +150,12 @@ async function readBreakdown(page, exerciseName, weight) {
     return text;
 }
 
+// True when the active card carries its (pin-stack) breakdown panel at all.
+async function hasBreakdownPanel(page) {
+    return page.evaluate((sel) =>
+        !!document.querySelector(sel + ' [data-gympin-breakdown-panel]'), ACTIVE);
+}
+
 async function savedLoadType(page, exerciseName) {
     return page.evaluate((ns, name) => {
         const raw = localStorage.getItem(ns + 'gymExerciseConfig');
@@ -204,6 +212,7 @@ async function savedLoadType(page, exerciseName) {
         ok(!/Warmup/.test(text) && !/70%/.test(text),
             'set to a pin stack, it drops the plate warmup rows — the choice beats the name rule');
         ok(!/\/side/.test(text), 'still no per-side line as a stack');
+        ok(await hasBreakdownPanel(page), 'the pin card still renders its breakdown panel (not an absent one)');
 
         eq(await savedLoadType(page, 'Kelso Shrugs'), 'pin',
             'the choice persisted onto the exercise in exerciseConfig');
@@ -222,6 +231,7 @@ async function savedLoadType(page, exerciseName) {
         ok(!/Warmup/.test(text) && !/70%/.test(text),
             'an unrecognised custom exercise defaults to a plain pin stack, with no warmup rows');
         ok(!/\/side/.test(text), 'and not to any plate shape');
+        ok(await hasBreakdownPanel(page), 'the custom pin card renders its breakdown panel');
 
         await setLoadType(page, CUSTOM, 'plate-two-sided');
         text = await readBreakdown(page, CUSTOM, '200');
