@@ -87,7 +87,9 @@ function makeSandbox() {
         `  setTimeout(tick, 100);\n` +
         `};\n` +
         `tick();\n`);
+    // Always fails, after saving the text it read, like case 1.
     fs.writeFileSync(path.join(tests, 'cases', '3-already-fails.js'),
+        `require('fs').writeFileSync(${JSON.stringify(seen)}, require('fs').readFileSync(${appLit}, 'utf8'));\n` +
         `console.error('fails without any break'); process.exit(1);\n`);
     return { root, tests, app, seen };
 }
@@ -148,9 +150,10 @@ function unchanged(sb, label) {
         r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', 'no-such-case']);
         ok(r.code !== 0, `4: a pattern matching no case should be refused, got ${r.code}:\n${r.out}`);
         contains(r.out, 'matches no case', '4: a pattern matching no case should say so');
-        r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '-']);
-        ok(r.code !== 0, `4: a pattern matching three cases should be refused, got ${r.code}:\n${r.out}`);
-        contains(r.out, 'matches 3 cases', '4: a pattern matching three cases should say so');
+        // "ai" is in 2-waits-on-hang and 3-already-fails, not 1-guards-limit.
+        r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', 'ai']);
+        ok(r.code !== 0, `4: a pattern matching two cases should be refused, got ${r.code}:\n${r.out}`);
+        contains(r.out, 'matches 2 cases', '4: a pattern matching two cases should say so');
         unchanged(sb, '4');
 
         // 5. A caught break: the case fails, the tool succeeds.
@@ -168,8 +171,11 @@ function unchanged(sb, label) {
         contains(fs.readFileSync(sb.seen, 'utf8'), 'const SPARE = 2;', '6: the case should have run against the replacement');
         unchanged(sb, '6');
 
-        // 7. A case that already fails proves nothing, so it is refused.
+        // 7. A case that already fails proves nothing, so it is refused, and
+        // before the break: the only run it got saw the original text.
+        fs.rmSync(sb.seen, { force: true });
         r = run(sb, [sb.app, 'LIMIT = 5;', 'LIMIT = 6;', '3-already']);
+        eq(fs.readFileSync(sb.seen, 'utf8'), ORIGINAL.toString('utf8'), '7: the case should have run only against the original text');
         eq(r.code, 2, `7: a case failing without the break should be refused (exit 2); output:\n${r.out}`);
         contains(r.out, 'does not pass before the break', '7: the refusal should say the case fails unbroken');
         contains(r.out, 'fails without any break', "7: the refusal should print the case's failure");

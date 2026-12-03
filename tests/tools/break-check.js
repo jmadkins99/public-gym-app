@@ -88,9 +88,24 @@ async function main(argv) {
     }
     const name = cases[0];
 
+    // A signal stops whichever run is going, and once the file is broken it
+    // restores the file too (restore stays a no-op until then).
+    let child = null;
+    let restore = () => {};
+    const onSignal = (sig) => {
+        restore();
+        if (child) killTree(child);
+        console.error(`break-check: interrupted (${sig}); ${file} restored.`);
+        process.exit(130);
+    };
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, onSignal);
+
     // A case that fails without the break would "catch" any break at all.
     console.log(`break-check: running ${name} unbroken first...`);
-    const base = await runCase(testsDir, name).done;
+    const baseRun = runCase(testsDir, name);
+    child = baseRun.child;
+    const base = await baseRun.done;
+    child = null;
     if (base.err) refuse(`could not run run.sh: ${base.err.message}`);
     const baseVerdict = verdictOf(base.out, name);
     if (baseVerdict !== 'PASS') {
@@ -107,22 +122,13 @@ async function main(argv) {
     const backup = backupPath(file);
     fs.writeFileSync(backup, JSON.stringify({ original: original.toString('base64'), broken: broken.toString('base64') }));
     let restored = false;
-    const restore = () => {
+    restore = () => {
         if (restored) return;
         restored = true;
         fs.writeFileSync(file, original);
         fs.rmSync(backup, { force: true });
     };
-    process.on('exit', restore); // an uncaught error still puts the file back
-
-    let child = null;
-    const onSignal = (sig) => {
-        restore();
-        if (child) killTree(child);
-        console.error(`break-check: interrupted (${sig}); ${file} restored.`);
-        process.exit(130);
-    };
-    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, onSignal);
+    process.on('exit', () => restore()); // an uncaught error still puts the file back
 
     fs.writeFileSync(file, broken);
     console.log(`break-check: broke ${file}; running ${name}...`);
