@@ -1786,8 +1786,8 @@
         }
 
         /* A suggested weight or rep count. The marker is data-highlight;
-           this only paints it. */
-        .input-field[data-highlight] {
+           this only paints it, and a validation error wins over it. */
+        .input-field[data-highlight]:not(.error) {
             border-color: var(--accent-pale);
         }
 

@@ -10,6 +10,11 @@
 //   - a set logged at an edited weight stays unmarked after a reload, while a
 //     set logged at the suggested weight stays marked after a reload
 //
+//   - a weight-up card (suggested 105) logged at 105 keeps chip + weight marker,
+//     also after a reload; logged at 100 shows none
+//   - a suggested typed reps box that is cleared and LOGged carries .error and
+//     is not matched by the highlight paint rule (marker/class, not colour)
+//
 // To verify this is real: make the weight-matches check always true. The edit
 // cases see a chip and a marker that should be gone. Or drop the reps marker:
 // the +1 rep case reads no marker on the reps box.
@@ -21,22 +26,22 @@ const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
-const IDS = { up: 'h-up', top: 'h-top', edit: 'h-edit' };
-const NAMES = { up: 'Up Press', top: 'Top Press', edit: 'Edit Row' };
+const IDS = { up: 'h-up', top: 'h-top', top2: 'h-top2', edit: 'h-edit', zero: 'h-zero' };
+const NAMES = { up: 'Up Press', top: 'Top Press', top2: 'Top Two', edit: 'Edit Row', zero: 'Zero Curl' };
 const NS = 'gym-local:';
 
 const d = new Date();
 d.setHours(12, 0, 0, 0);
 d.setDate(d.getDate() - 3);
 
-const mk = (key, order) => ({
+const mk = (key, order, more) => ({
     id: IDS[key], name: NAMES[key], category: 'Push', order, typeId: 'standard', sets: 1,
-    minReps: 6, maxReps: 8, loadType: 'pin', increment: 5,
+    minReps: 6, maxReps: 8, loadType: 'pin', increment: 5, ...more,
 });
 const CONFIG = {
     version: 2,
     categories: ['Push'],
-    days: { 1: [mk('up', 0), mk('top', 1), mk('edit', 2)] },
+    days: { 1: [mk('up', 0), mk('top', 1), mk('edit', 2), mk('top2', 3), mk('zero', 4, { increment: 0, minReps: undefined, maxReps: undefined })] },
     minimalistPrTracking: true,
 };
 const SCHEDULE = {
@@ -52,6 +57,8 @@ const HISTORY = [workoutEntry({
         { id: IDS.up, name: NAMES.up, weight: '45', reps: '6' },
         { id: IDS.top, name: NAMES.top, weight: '100', reps: '8' },
         { id: IDS.edit, name: NAMES.edit, weight: '45', reps: '6' },
+        { id: IDS.top2, name: NAMES.top2, weight: '100', reps: '8' },
+        { id: IDS.zero, name: NAMES.zero, weight: '100', reps: '12' },
     ],
 })];
 
@@ -130,6 +137,49 @@ const setWeight = async (page, value) => {
         await selectDeckDay(page, 1);
         eq(state(await read(page, 'edit', false)), [null, false, false], 'still unmarked after a reload');
         eq(state(await read(page, 'up', false)), ['+1 rep', false, true], 'the suggested-weight set stays marked after a reload');
+
+        // Weight-up card (suggested 105): log at 105 keeps chip + weight marker,
+        // log at 100 shows none, both also after a reload.
+        await goToCard(page, NAMES.top);
+        await revealCard(page);
+        await logCard(page);
+        eq(state(await read(page, 'top', false)), ['+5 lbs', true, false], 'a weight-up card logged at 105 keeps its hints');
+        await goToCard(page, NAMES.top2);
+        await revealCard(page);
+        await setWeight(page, '100');
+        await logCard(page);
+        eq(state(await read(page, 'top2', false)), [null, false, false], 'a weight-up card logged at 100 shows none');
+        await page.reload({ waitUntil: 'networkidle0' });
+        await waitForApp(page);
+        await selectDeckDay(page, 1);
+        eq(state(await read(page, 'top', false)), ['+5 lbs', true, false], 'logged at 105 keeps its hints after a reload');
+        eq(state(await read(page, 'top2', false)), [null, false, false], 'logged at 100 stays unmarked after a reload');
+
+        // Validation error wins over the highlight: clear a suggested typed
+        // rep count and press LOG; the still-marked reps box must paint like a
+        // plain errored box.
+        await goToCard(page, NAMES.zero);
+        await revealCard(page);
+        await page.evaluate((sel) => {
+            for (const q of ['input[data-field="reps"]']) {
+                const input = document.querySelector(sel + ' ' + q);
+                Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, '');
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }, ACTIVE);
+        await page.click(ACTIVE + ' .log-btn');
+        await new Promise(r => setTimeout(r, 300));
+        eq(await page.evaluate((sel) => {
+            const reps = document.querySelector(sel + ' input[data-field="reps"]');
+            // A plain errored box (no marker) to compare the paint against.
+            const probe = document.createElement('input');
+            probe.className = 'input-field error';
+            reps.parentNode.appendChild(probe);
+            const out = [reps.classList.contains('error'), reps.hasAttribute('data-highlight'),
+                getComputedStyle(reps).borderTopColor === getComputedStyle(probe).borderTopColor];
+            probe.remove();
+            return out;
+        }, ACTIVE), [true, true, true], 'an errored suggested reps box paints as an error, not as a highlight');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: hints follow the suggestion and the weight box');

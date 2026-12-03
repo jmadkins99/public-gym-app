@@ -138,8 +138,11 @@
             // The weight increase at the top of the rep range, for every client
             // whatever their tracking mode; only advanced mode keeps its own
             // weight logic.
-            const showMinimalistPR = !advancedPrTracking && !isLogged && isStandardOrBw;
-            const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
+            // Read on a logged card too, so the suggestion (and every hint
+            // that follows from it) is the same before LOG, after LOG and
+            // after a reload.
+            const weightPR = !advancedPrTracking && isStandardOrBw
+                ? getMinimalistPR(prExercise, workoutHistory) : null;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
@@ -498,8 +501,8 @@
                         || advAutoRegulation?.weight || advPlateauDecrement?.weight
                         || previous?.weight || '';
                 }
-                if (minimalistPR) {
-                    return minimalistPR.weight;
+                if (weightPR) {
+                    return weightPR.weight;
                 }
                 // startingWeight seeds a brand-new exercise so the client
                 // has a number to work from on its first session. Only
@@ -517,9 +520,6 @@
             // The Rep target (getRepTarget) is what the reps control starts on
             // in every mode but advanced. The weight bump is read here even on
             // a logged card, so a reload cannot change the target.
-            const weightPR = !advancedPrTracking && isStandardOrBw
-                ? (minimalistPR || (isLogged ? getMinimalistPR(prExercise, workoutHistory) : null))
-                : null;
             const weightGoesUp = !!weightPR;
             const repTarget = getRepTarget(exercise, repsRange, previous, weightGoesUp);
             const placeholderReps = (() => {
@@ -556,7 +556,7 @@
             // restores them. On a logged card the box holds the logged weight,
             // so a set logged at an edited weight stays unhighlighted after a
             // reload.
-            const suggestedWeight = (minimalistPR ? minimalistPR.weight
+            const suggestedWeight = (weightPR ? weightPR.weight
                 : (previous?.weight || exercise.startingWeight || ''));
             const weightMatches = parseFloat(stdWeightValue) === parseFloat(suggestedWeight)
                 || String(stdWeightValue) === String(suggestedWeight);
@@ -752,10 +752,12 @@
                                     <input
                                         type="number"
                                         inputMode="numeric"
+                                        data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
-                                        value={data.reps || ''}
+                                        value={data.reps !== undefined ? data.reps : (advancedPrTracking ? '' : repTarget.reps)}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
-                                        placeholder={placeholderReps}
+                                        placeholder={advancedPrTracking ? placeholderReps : undefined}
                                         disabled={isLogged}
                                     />
                                 )}
