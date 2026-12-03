@@ -17,7 +17,9 @@
 //     write multi-line text as $'one\r\ntwo');
 //   - refuses unless <case pattern> matches exactly one case, by the same
 //     substring rule as `run.sh <pattern>`;
-//   - replaces it with <replace> and runs that case through run.sh;
+//   - runs that case through run.sh unbroken first, and refuses unless it
+//     passes, since a case that already fails proves nothing about the break;
+//   - replaces it with <replace> and runs that case again;
 //   - exits 0 only if the case FAILED, printing the case's output;
 //   - exits 1 if the case passed: the break was not caught;
 //   - exits 2 on a refusal or an error, 130 on an interrupt;
@@ -47,7 +49,7 @@ function countMatches(buf, needle) {
     return n;
 }
 
-function main(argv) {
+async function main(argv) {
     let testsDir = path.join(__dirname, '..');
     const args = [];
     for (let i = 0; i < argv.length; i++) {
@@ -86,6 +88,17 @@ function main(argv) {
     }
     const name = cases[0];
 
+    // A case that fails without the break would "catch" any break at all.
+    console.log(`break-check: running ${name} unbroken first...`);
+    const base = await runCase(testsDir, name).done;
+    if (base.err) refuse(`could not run run.sh: ${base.err.message}`);
+    const baseVerdict = verdictOf(base.out, name);
+    if (baseVerdict !== 'PASS') {
+        refuse(`${name} does not pass before the break, so its failing would not show the break was caught. ` +
+            `Fix the case first. run.sh said:\n${baseVerdict === 'FAIL' ? failureOutput(base.out) : base.out}`);
+    }
+    if (!fs.readFileSync(file).equals(original)) refuse(`${file} changed while ${name} ran unbroken; run the check again.`);
+
     const i = original.indexOf(needle);
     const broken = Buffer.concat([original.subarray(0, i), Buffer.from(replace, 'utf8'), original.subarray(i + needle.length)]);
 
@@ -113,30 +126,38 @@ function main(argv) {
 
     fs.writeFileSync(file, broken);
     console.log(`break-check: broke ${file}; running ${name}...`);
-    child = runCase(testsDir, name, (out, err) => {
-        restore();
-        if (err) {
-            console.error(`break-check: error: could not run run.sh: ${err.message}`);
-            process.exitCode = REFUSED;
-            return;
-        }
-        // run.sh prints "▶ <name> ... PASS|FAIL", then a failed case's output
-        // between two rules.
-        const verdict = (out.match(new RegExp(`▶ ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.\\.\\. (PASS|FAIL)`)) || [])[1];
-        if (verdict === 'FAIL') {
-            const block = out.split('─── output')[1];
-            const output = block ? block.slice(block.indexOf('\n') + 1).split('\n────')[0] : out;
-            console.log(`break-check: caught. ${name} failed with:\n${output}`);
-            console.log(`break-check: ${file} restored.`);
-            process.exitCode = 0;
-        } else if (verdict === 'PASS') {
-            console.error(`break-check: NOT caught: ${name} passed with the break applied. ${file} restored.`);
-            process.exitCode = 1;
-        } else {
-            console.error(`break-check: error: run.sh reported no result for ${name}. Its output:\n${out}`);
-            process.exitCode = REFUSED;
-        }
-    });
+    const run = runCase(testsDir, name);
+    child = run.child;
+    const { out, err } = await run.done;
+    restore();
+    if (err) {
+        console.error(`break-check: error: could not run run.sh: ${err.message}`);
+        process.exitCode = REFUSED;
+        return;
+    }
+    const verdict = verdictOf(out, name);
+    if (verdict === 'FAIL') {
+        console.log(`break-check: caught. ${name} failed with:\n${failureOutput(out)}`);
+        console.log(`break-check: ${file} restored.`);
+        process.exitCode = 0;
+    } else if (verdict === 'PASS') {
+        console.error(`break-check: NOT caught: ${name} passed with the break applied. ${file} restored.`);
+        process.exitCode = 1;
+    } else {
+        console.error(`break-check: error: run.sh reported no result for ${name}. Its output:\n${out}`);
+        process.exitCode = REFUSED;
+    }
+}
+
+// run.sh prints "▶ <name> ... PASS|FAIL", then a failed case's output between
+// two rules.
+function verdictOf(out, name) {
+    return (out.match(new RegExp(`▶ ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.\\.\\. (PASS|FAIL)`)) || [])[1];
+}
+
+function failureOutput(out) {
+    const block = out.split('─── output')[1];
+    return block ? block.slice(block.indexOf('\n') + 1).split('\n────')[0] : out;
 }
 
 function backupPath(file) {
@@ -183,8 +204,9 @@ function killTree(child) {
     }
 }
 
-// Runs one case through run.sh. Calls back with run.sh's whole output.
-function runCase(testsDir, name, done) {
+// Runs one case through run.sh. `done` resolves to run.sh's whole output, or
+// to the error that stopped it starting.
+function runCase(testsDir, name) {
     const env = Object.assign({}, process.env, { TEST_CASES: name, TEST_JOBS: '1' });
     delete env.TEST_SHARD; // CI shards the outer run; a one-case run must not be sliced
     const child = spawn('bash', ['run.sh'], {
@@ -193,11 +215,15 @@ function runCase(testsDir, name, done) {
     let out = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });
-    let finished = false; // 'error' can be followed by 'close'
-    const finish = err => { if (!finished) { finished = true; done(out, err); } };
-    child.on('error', finish);
-    child.on('close', () => finish(null));
-    return child;
+    // A promise settles once, so an 'error' followed by 'close' reports the error.
+    const done = new Promise(res => {
+        child.on('error', err => res({ out, err }));
+        child.on('close', () => res({ out, err: null }));
+    });
+    return { child, done };
 }
 
-main(process.argv.slice(2));
+main(process.argv.slice(2)).catch(err => {
+    console.error(`break-check: error: ${err.stack || err.message}`);
+    process.exitCode = REFUSED; // the 'exit' handler still restores the file
+});

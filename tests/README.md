@@ -98,7 +98,9 @@ node tests/tools/break-check.js js/migrations.jessi.js 'JESSI_SPLIT_REVISION = 2
 The text to find is matched literally and must appear in the file exactly
 once, and the case pattern (a substring of the case name, as with `run.sh`)
 must match exactly one case; otherwise it refuses and changes nothing. It
-exits 0 only when the case fails, and prints that failure. If the case
+runs the case unbroken first and refuses unless it passes, since a case that
+already fails proves nothing. It exits 0 only when the case then fails with
+the break, and prints that failure. If the case
 passes it exits 1 and says the break was not caught. The file always gets its
 exact original bytes back, after Ctrl+C too. A hard kill leaves
 `<file>.break-check-backup.json` beside it, which the next run on that file
