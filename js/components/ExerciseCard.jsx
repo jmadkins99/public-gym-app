@@ -618,8 +618,6 @@
                                 : null);
                     return (
                         <div className="breakdown" data-gympin-breakdown-panel={exercise.id}>
-                            {pinRow('Warmup 1', '70%', b.warmup1)}
-                            {pinRow('Warmup 2', '90%', b.warmup2)}
                             {/* The top set only says something once the stack has
                                 run out and plates are involved; otherwise it is
                                 the number already shown above it. */}
