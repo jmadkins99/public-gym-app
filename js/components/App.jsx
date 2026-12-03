@@ -889,7 +889,7 @@
                     }
                     if (!data.reps || data.reps.toString().trim() === '') {
                         errors[`${exerciseId}-reps`] = true;
-                    } else if (!advancedPrTracking && !(repsEl && repsEl.tagName === 'SELECT') && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
+                    } else if ((usesTypedReps(exercise) || (!advancedPrTracking && !(repsEl && repsEl.tagName === 'SELECT'))) && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
                         errors[`${exerciseId}-reps`] = true;
                     }
 
