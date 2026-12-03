@@ -17,9 +17,15 @@
 //     range, no chip
 //   - the large reps line follows the reps control when it is changed
 //
+//   - a blank rep range with a positive increment: the typed box holds last
+//     plus one and carries the highlight marker
+//   - the mode matrix runs on configs without Jessi's stamp; only the cable
+//     stack scenario carries it
+//
 // To verify this is real: make getRepTarget's last-plus-one branch return
 // lastReps (the old carry-over default). The +1 rep cases fail. Or drop the
-// clamp in it: the changed-range case reads outside the dropdown.
+// clamp in it (`const target = clamp(lastReps + 1)` -> `lastReps + 1`): the
+// changed-range case reads outside the dropdown.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -31,11 +37,11 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const NS = 'gym-local:';
 const IDS = {
     up: 'x-up', top: 'x-top', fail: 'x-fail', fresh: 'x-fresh',
-    zero: 'x-zero', zeroNew: 'x-zero-new', cable: 'x-cable', range: 'x-range',
+    zero: 'x-zero', zeroNew: 'x-zero-new', cable: 'x-cable', range: 'x-range', blank: 'x-blank',
 };
 const NAMES = {
     up: 'Up Press', top: 'Top Press', fail: 'Failed Row', fresh: 'Fresh Lift',
-    zero: 'Zero Curl', zeroNew: 'Zero New', cable: 'Cable Fly', range: 'Range Raise',
+    zero: 'Zero Curl', zeroNew: 'Zero New', cable: 'Cable Fly', range: 'Range Raise', blank: 'Blank Range',
 };
 
 const daysAgo = (n) => {
@@ -58,6 +64,8 @@ function config(extra) {
             mk('zero', 4, { increment: 0 }), mk('zeroNew', 5, { increment: 0 }),
             mk('cable', 6, { increment: 2.5, cableStack: true }),
             mk('range', 7, { minReps: 10, maxReps: 12 }),
+            // A positive increment with no rep range: a free-type box.
+            mk('blank', 8, { minReps: undefined, maxReps: undefined }),
         ] },
         ...extra,
     };
@@ -80,6 +88,7 @@ const HISTORY = [workoutEntry({
         row('fail', '100', '5'),
         row('zero', '100', '12', { minReps: undefined, maxReps: undefined }),
         row('cable', '84.5', '8'),
+        row('blank', '45', '6', { minReps: undefined, maxReps: undefined }),
         // Logged under 6-8; Settings has since moved the range to 10-12.
         row('range', '50', '7'),
     ],
@@ -99,6 +108,7 @@ const read = async (page, key) => {
             chip: chip ? chip.textContent.trim() : null,
             weight: weight.value,
             reps: reps.value,
+            repsMark: reps.hasAttribute('data-highlight'),
             isSelect: reps.tagName === 'SELECT',
             options: reps.tagName === 'SELECT' ? Array.from(reps.options).map(o => o.value) : null,
         };
@@ -128,18 +138,9 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
         await waitForApp(page);
         const REV = await page.evaluate(() => JESSI_SPLIT_REVISION);
 
-        const modes = {
-            minimalist: { minimalistPrTracking: true },
-            prTracking: { prTracking: true },
-            'no mode': {},
-        };
-
-        for (const [mode, flags] of Object.entries(modes)) {
-            // The cable stack only counts under Jessi's stamp, so every mode
-            // carries it (the stamp changes nothing else on these cards).
+        const load = async (extra) => {
             await seedPublicApp(page, {
-                exerciseConfig: config({ ...flags, splitRevision: REV }),
-                schedule: SCHEDULE, workoutHistory: HISTORY,
+                exerciseConfig: config(extra), schedule: SCHEDULE, workoutHistory: HISTORY,
             });
             await page.evaluate((ns) => {
                 localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
@@ -148,6 +149,18 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
             await page.reload({ waitUntil: 'networkidle0' });
             await waitForApp(page);
             await selectDeckDay(page, 1);
+        };
+
+        const modes = {
+            minimalist: { minimalistPrTracking: true },
+            prTracking: { prTracking: true },
+            'no mode': {},
+        };
+
+        for (const [mode, flags] of Object.entries(modes)) {
+            // No Jessi stamp: the Rep target is for every client, so a
+            // Jessi-only gate must fail here.
+            await load(flags);
 
             const top = await read(page, 'top');
             eq([top.weight, top.reps, top.chip, top.line],
@@ -170,9 +183,10 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
             eq([zeroNew.isSelect, zeroNew.reps, zeroNew.chip], [false, '', null],
                 `${mode}: increment 0 with no history leaves the box empty`);
 
-            const cable = await read(page, 'cable');
-            eq([cable.weight, cable.reps, cable.chip], ['84.5', '8', null],
-                `${mode}: the cable stack at its top opens at the max, no chip`);
+            const blank = await read(page, 'blank');
+            eq([blank.isSelect, blank.reps, blank.chip, blank.line, blank.repsMark],
+                [false, '7', '+1 rep', '× 7 reps', true],
+                `${mode}: a blank range holds last plus one in the typed box, highlighted`);
 
             const range = await read(page, 'range');
             eq(range.options, ['9', '10', '11', '12'], `${mode}: the changed range offers 9-12`);
@@ -196,6 +210,13 @@ const savedReps = (page, id) => page.evaluate((ns, id) => {
             eq(await savedReps(page, IDS.up), { weight: '45', reps: '7' },
                 `${mode}: an untouched LOG records the Rep target`);
         }
+
+        // The cable stack only counts under Jessi's stamp, so only this
+        // scenario carries it.
+        await load({ minimalistPrTracking: true, splitRevision: REV });
+        const cable = await read(page, 'cable');
+        eq([cable.weight, cable.reps, cable.chip], ['84.5', '8', null],
+            'Jessi: the cable stack at its top opens at the max, no chip');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: the card shows the Rep target in every tracking mode');
