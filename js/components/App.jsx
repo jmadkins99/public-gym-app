@@ -877,7 +877,8 @@
                 // Validate data based on exercise type and set field errors
                 const errors = {};
                 // Any typed reps box (increment 0 or a blank range) takes a
-                // whole number of 1 or more; only the dropdown is exempt.
+                // whole number of 1 or more; only the dropdown is exempt. Advanced mode
+                // keeps its own rules and is left alone.
                 const repsCard = document.querySelector(`[data-exercise-id="${exerciseId}"]`);
                 const repsEl = repsCard && repsCard.querySelector('[data-field="reps"]');
 
@@ -888,7 +889,7 @@
                     }
                     if (!data.reps || data.reps.toString().trim() === '') {
                         errors[`${exerciseId}-reps`] = true;
-                    } else if (!(repsEl && repsEl.tagName === 'SELECT') && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
+                    } else if (!advancedPrTracking && !(repsEl && repsEl.tagName === 'SELECT') && !/^[1-9]\d*$/.test(data.reps.toString().trim())) {
                         errors[`${exerciseId}-reps`] = true;
                     }
 

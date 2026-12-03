@@ -20,7 +20,9 @@
 // the +1 rep case reads no marker on the reps box. Or remove `:not(.error)`
 // from the highlight rule in css/styles.css (the errored box then paints as
 // the highlighted probe), or delete the `.input-field.error` rule (it then
-// paints as the plain probe): the error-paint case fails either way.
+// paints as the plain probe): the error-paint case fails either way. Or delete
+// the highlight rule altogether (the marked probe then paints like the plain
+// one): the highlight-probe-differs-from-plain check fails.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -190,10 +192,12 @@ const setWeight = async (page, value) => {
             const out = [reps.classList.contains('error'), reps.hasAttribute('data-highlight'),
                 border(reps) === border(errProbe),
                 border(reps) !== border(plainProbe),
-                border(reps) !== border(hiProbe)];
+                border(reps) !== border(hiProbe),
+                // The highlight rule exists: the marked probe differs from the plain one.
+                border(hiProbe) !== border(plainProbe)];
             errProbe.remove(); plainProbe.remove(); hiProbe.remove();
             return out;
-        }, ACTIVE), [true, true, true, true, true], 'an errored suggested reps box paints as an error, not as a highlight');
+        }, ACTIVE), [true, true, true, true, true, true], 'an errored suggested reps box paints as an error, not as a highlight');
 
         eq(errors, [], 'no console errors');
         console.log('PASS: hints follow the suggestion and the weight box');
