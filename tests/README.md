@@ -85,6 +85,27 @@ on a free port and stops it and Chrome even when a step fails, and it only
 ever touches the `gym-local:` namespace (a seed with another `ns` is refused). It is not a case: `run.sh` only
 reads `cases/`.
 
+## Deliberate break check
+
+`tools/break-check.js` runs a case header's "To verify this test is real"
+check for you: it breaks one app file, runs the one case that should catch
+it, and puts the file back.
+
+```bash
+node tests/tools/break-check.js js/migrations.jessi.js 'JESSI_SPLIT_REVISION = 20;' 'JESSI_SPLIT_REVISION = 19;' 125-
+```
+
+The text to find is matched literally and must appear in the file exactly
+once, and the case pattern (a substring of the case name, as with `run.sh`)
+must match exactly one case; otherwise it refuses and changes nothing. It
+runs the case unbroken first and refuses unless it passes, since a case that
+already fails proves nothing. It exits 0 only when the case then fails with
+the break, and prints that failure. If the case
+passes it exits 1 and says the break was not caught. The file always gets its
+exact original bytes back, after Ctrl+C too. A hard kill leaves
+`<file>.break-check-backup.json` beside it, which the next run on that file
+restores from. Its header documents the rest, including line endings.
+
 ## CI
 
 `.github/workflows/tests.yml` runs the full suite on every branch push, split
@@ -147,7 +168,8 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 4. Assert with `lib/assert.js` (`eq`, `ok`, `contains`), each with a message
    that reads like a sentence.
 5. Run it: `node cases/NNN-….js`, then **mutation-test it**: break the code it
-   protects, confirm it fails, revert. A test that passes when the code is
+   protects, confirm it fails, revert. `tools/break-check.js` does all three
+   (see Deliberate break check). A test that passes when the code is
    wrong is worse than no test.
 
 ## Directory layout
@@ -170,7 +192,7 @@ tests/
 │   ├── select.js      (picks the --affected cases)
 │   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
-├── tools/             (screens.js: screenshots for a Screenshot check; not cases)
+├── tools/             (screens.js: Screenshot check; break-check.js: deliberate break check; not cases)
 ├── cases/             (each file is one test; runs independently)
 └── fixtures/          (other clients' presets, for 126)
 ```
