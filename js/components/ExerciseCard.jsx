@@ -517,8 +517,10 @@
             // The Rep target (getRepTarget) is what the reps control starts on
             // in every mode but advanced. The weight bump is read here even on
             // a logged card, so a reload cannot change the target.
-            const weightGoesUp = !advancedPrTracking && isStandardOrBw
-                && !!(minimalistPR || (isLogged && getMinimalistPR(prExercise, workoutHistory)));
+            const weightPR = !advancedPrTracking && isStandardOrBw
+                ? (minimalistPR || (isLogged ? getMinimalistPR(prExercise, workoutHistory) : null))
+                : null;
+            const weightGoesUp = !!weightPR;
             const repTarget = getRepTarget(exercise, repsRange, previous, weightGoesUp);
             const placeholderReps = (() => {
                 if (advancedPrTracking) {
@@ -547,12 +549,25 @@
                 return isNaN(prev) ? fallback : clamp(prev);
             })();
 
+            // The suggestion: the weight the card proposes (the bumped weight,
+            // else what the weight box starts on). Its hints (the chips and the
+            // highlighted borders) show only while the weight box holds exactly
+            // that, so editing the weight away hides them and editing back
+            // restores them. On a logged card the box holds the logged weight,
+            // so a set logged at an edited weight stays unhighlighted after a
+            // reload.
+            const suggestedWeight = (minimalistPR ? minimalistPR.weight
+                : (previous?.weight || exercise.startingWeight || ''));
+            const weightMatches = parseFloat(stdWeightValue) === parseFloat(suggestedWeight)
+                || String(stdWeightValue) === String(suggestedWeight);
+            const showHints = !advancedPrTracking && weightMatches;
+            const weightHint = showHints && weightGoesUp;
+            const repsHint = showHints && repTarget.plusOne;
             const stdWeightBorder = (() => {
                 if (advancedPrTracking) {
                     if (advPrWeightRecovery || advAutoRegulation) return '2px solid #4CAF50';
                     if (showPlateauBuster || advFailedRetry) return '2px solid #ff9500';
                 }
-                if (minimalistPR) return '2px solid #4CAF50';
                 return undefined;
             })();
 
@@ -638,8 +653,8 @@
                     : advPlateauDecrement ? { cls: 'flat', text: '-' + advPlateauDecrement.increment + ' lbs' }
                     : showPlateauBuster ? { cls: 'flat', text: 'Plateau buster' }
                     : null)
-                : minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
-                : repTarget.plusOne ? { cls: 'up', text: '+1 rep' }
+                : weightHint ? { cls: 'up', text: '+' + weightPR.increment + ' lbs' }
+                : repsHint ? { cls: 'up', text: '+1 rep' }
                 : null;
 
             // What the hero shows as the rep target: whatever the field below it
@@ -697,6 +712,7 @@
                                     type="number"
                                     inputMode="decimal"
                                     className={`input-field ${fieldErrors[`${exercise.id}-weight`] ? 'error' : ''}`}
+                                    data-highlight={weightHint ? 'true' : undefined}
                                     value={stdWeightValue}
                                     onChange={(e) => handleInputChange(exercise.id, 'weight', e.target.value)}
                                     placeholder={previous?.weight || ''}
@@ -713,6 +729,7 @@
                                         min="1"
                                         step="1"
                                         data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         value={typedRepsValue}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
@@ -722,6 +739,7 @@
                                     <select
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         value={data.reps !== undefined ? data.reps : repsDropdownDefault}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
                                         disabled={isLogged}
