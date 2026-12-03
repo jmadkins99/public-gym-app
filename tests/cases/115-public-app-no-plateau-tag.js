@@ -1,17 +1,14 @@
 // What this test covers
 // ----------------------
-// The public app's stagnation hint matching the personal app's (b5bda0c,
-// ce73fb3): it takes SIX identical sessions in a row, not three, and the tag
-// reads "Plateau detected" rather than "2 sets recommended".
+// The "Plateau detected" tag is gone: a minimalist client whose exercise
+// repeats the same weight and reps for 3, 5 or 6 sessions in a row sees no
+// tag on the revealed card, however long the run.
 //
 // Three exercises, each at the same 100 x 6 (inside the 5-8 range, so no
-// weight bump competes for the tag):
-//   - 3 identical sessions: the old trigger. Must show nothing now.
-//   - 5 identical sessions: one short. Nothing.
-//   - 6 identical sessions: "Plateau detected".
+// weight bump competes for the tag), with runs of 3, 5 and 6 sessions.
 //
-// To verify this test is real: put the window back to 3. The first two
-// exercises grow a tag.
+// To verify this test is real: restore getMinimalistStagnation and its
+// "Plateau detected" hero tag; the six-session exercise grows a tag.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -89,12 +86,12 @@ async function heroTag(page, id) {
         await waitForApp(page);
         await selectDeckDay(page, 1);
 
-        eq(await heroTag(page, IDS.three), null, 'three identical sessions no longer flag anything');
-        eq(await heroTag(page, IDS.five), null, 'five identical sessions are one short');
-        eq(await heroTag(page, IDS.six), 'Plateau detected', 'six identical sessions read "Plateau detected"');
+        eq(await heroTag(page, IDS.three), null, 'three identical sessions show no tag');
+        eq(await heroTag(page, IDS.five), null, 'five identical sessions show no tag');
+        eq(await heroTag(page, IDS.six), null, 'six identical sessions show no "Plateau detected" tag');
 
         eq(errors, [], 'no console errors');
-        console.log('PASS: the public plateau hint needs six identical sessions and says so.');
+        console.log('PASS: no plateau tag after any run of identical sessions.');
     } finally {
         await browser.close();
         await server.stop();
