@@ -1776,10 +1776,20 @@
             letter-spacing: 0.04em;
         }
 
-        /* Fixed hues: these encode meaning, so they must not rotate with
-           the daily accent. */
-        .hero-tag.up   { color: #4CAF50; background: rgba(76, 175, 80, 0.12); }
-        .hero-tag.flat { color: #ff9500; background: rgba(255, 149, 0, 0.12); }
+        /* The chip follows the day's accent. The non-advanced card has only
+           one kind of hint left (progress: one more rep or more weight), so
+           the hue no longer has to tell two meanings apart. */
+        .hero-tag.up,
+        .hero-tag.flat {
+            color: var(--accent-pale);
+            background: rgba(var(--accent-rgb), 0.18);
+        }
+
+        /* A suggested weight or rep count. The marker is data-highlight;
+           this only paints it. */
+        .input-field[data-highlight] {
+            border-color: var(--accent-pale);
+        }
 
         .card-last {
             text-align: center;
