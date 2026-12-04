@@ -352,8 +352,8 @@
         function gympinCalculatePinStackBreakdown(totalWeight, config) {
             const maxPin = (config && config.maxPin) || null;
 
-            // The precise rounding, for the TOP set only: that one IS the
-            // working weight and has to be reachable exactly.
+            // The precise rounding: the top set IS the working weight and has
+            // to be reachable exactly. Pin cards show no warmups.
             const roundPin = (weight) => {
                 const base = Math.floor(weight / 5) * 5;
                 const r = weight - base;
@@ -364,19 +364,9 @@
                 else                return base + 5;
             };
 
-            // Warmups sit on a ROUND pin position: nearest 10 lb.
-            //
-            // The stack moves in 5 lb steps, so every multiple of 10 is a real
-            // position and no micro-plate is ever needed. Rounding to the exact
-            // percentage instead is what produced warmups like 71.25 lb — a
-            // 1.25 plate balanced on the pin for a set you do not care about.
-            const roundWarmupPin = (weight) => Math.round(weight / 10) * 10;
-
-            // `exact` skips the pin rounding for a value already known to be a
-            // legal position, so a warmup is not rounded twice.
-            const buildSet = (target, exact) => {
+            const buildSet = (target) => {
                 if (maxPin === null || target <= maxPin) {
-                    const w = exact ? target : roundPin(target);
+                    const w = roundPin(target);
                     return { overflow: false, pinWeight: w, totalWeight: w };
                 }
                 const plates = gympinBreakdownPlatesFloor(target - maxPin);
@@ -390,27 +380,6 @@
                 };
             };
 
-            const topSet = buildSet(totalWeight, false);
-
-            // A ramp has to ascend. Rounding to 10 can push a warmup onto — or
-            // past — the set above it: at a 30 lb working weight the 90% warmup
-            // rounds to exactly 30. Step down to the next position below
-            // instead, and let zero mean there is no honest warmup here, which
-            // the card renders by leaving the row out.
-            const below = (limit) => Math.floor((limit - 0.001) / 10) * 10;
-            let warmup2Weight = roundWarmupPin(totalWeight * 0.9);
-            let warmup1Weight = roundWarmupPin(totalWeight * 0.7);
-            if (warmup2Weight >= topSet.totalWeight) warmup2Weight = below(topSet.totalWeight);
-            if (warmup1Weight >= warmup2Weight) warmup1Weight = below(warmup2Weight);
-            warmup2Weight = Math.max(0, warmup2Weight);
-            warmup1Weight = Math.max(0, warmup1Weight);
-
-            const empty = { overflow: false, pinWeight: 0, totalWeight: 0 };
-
-            return {
-                warmup1: warmup1Weight > 0 ? buildSet(warmup1Weight, true) : empty,
-                warmup2: warmup2Weight > 0 ? buildSet(warmup2Weight, true) : empty,
-                topSet,
-            };
+            return { topSet: buildSet(totalWeight) };
         }
 

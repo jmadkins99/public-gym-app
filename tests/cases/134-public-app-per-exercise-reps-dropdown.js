@@ -16,13 +16,17 @@
 //      PR badges or streaks.
 //   6. A client with no repsDropdown (every wizard client) gets one too, from
 //      the exercise's range: 8-12 offers 7-12. Defaulting is Jessi's: a
-//      prTracking "Strength Gains" weight bump resets to min reps, otherwise
-//      last session's reps carry over. A blank range keeps free typing, and an
+//      weight bump at the top of the range resets to min reps, otherwise
+//      the Rep target (last session's reps plus one) is selected. A blank
+//      range keeps free typing, and an
 //      unstamped set of theirs is never a failed set.
 //
 // To verify this is real: make getRepsDropdownRange always return
 // repsDropdown — assertions 2 and 6 fail. Or drop the repsFloor branch
-// from isFailedSet — assertion 5 fails.
+// from isFailedSet — assertion 5 fails. Default the dropdown to the previous
+// reps instead of the Rep target (prev 9 -> 10) or to the range's min after a
+// bump and the value assertions fail ("opens on the Rep target" at 10, the
+// bump resetting to 8, a first session starting at min reps).
 
 const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
@@ -166,7 +170,7 @@ async function readReps(page, name) {
         eq(bump.value, '8', 'prev 12 hit max -> weight bump, reps reset to min reps');
 
         const carry = await readReps(page, 'Cable Fly');
-        eq(carry.value, '9', 'prev 9 carries over');
+        eq(carry.value, '10', 'prev 9 opens on the Rep target, 10');
 
         const free = await readReps(page, 'Dip Machine');
         eq(free, { freeType: true }, 'a blank range keeps the free-type input');

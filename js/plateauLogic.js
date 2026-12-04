@@ -7,74 +7,12 @@
         // when it split its own monolith, and the only non-mechanical part of
         // moving them.
         //
-        // Three tracking modes read these, and a client has at most one:
-        //   prTracking          getPRTrackingRecommendation
-        //   minimalistPrTracking getMinimalistPR / Stagnation / getPRStreak
-        //   advancedPrTracking   the five plateau-buster helpers
-        // Helper function to check for PR tracking recommendations
-        function getPRTrackingRecommendation(exerciseId, workoutHistory) {
-            if (!workoutHistory || workoutHistory.length === 0) return null;
-
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            // Find most recent previous workout with valid data for this exercise
-            const previousWorkout = workoutHistory
-                .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
-                    // Exclude future workouts
-                    if (workoutDate > today) return false;
-                    // Exclude today's unsubmitted workout
-                    if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
-
-                    // Check if this workout has valid data for this exercise
-                    const exercise = w.exercises.find(e => e.id === exerciseId);
-                    if (!exercise) return false;
-                    if (!exercise.reps || !exercise.weight) return false;
-                    if (exercise.reps === 'NA' || exercise.weight === 'NA') return false;
-                    return true;
-                })
-                .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
-
-            if (!previousWorkout) return null;
-
-            const previousExercise = previousWorkout.exercises.find(e => e.id === exerciseId);
-            if (!previousExercise || !previousExercise.reps || !previousExercise.maxReps || !previousExercise.minReps) return null;
-
-            const previousReps = parseInt(previousExercise.reps);
-            const maxReps = previousExercise.maxReps;
-            const minReps = previousExercise.minReps;
-
-            // Check if hit maxReps or higher (strength gains)
-            if (previousReps >= maxReps) {
-                return {
-                    type: 'strength',
-                    weight: previousExercise.weight,
-                    message: 'Strength Gains Detected - Weight Increase Recommended',
-                    borderColor: '#4CAF50',
-                    textColor: '#4CAF50'
-                };
-            }
-
-            // Check if below minReps (technique opportunity)
-            if (previousReps < minReps) {
-                return {
-                    type: 'technique',
-                    weight: previousExercise.weight,
-                    message: 'Technique Opportunity Detected - Weight Decrease Recommended',
-                    borderColor: '#ff9500',
-                    textColor: '#ff9500'
-                };
-            }
-
-            return null;
-        }
-
+        // getMinimalistPR is the weight increase every client's standard card
+        // uses (all modes but advanced); getPRStreak is the minimalist badge;
+        // advancedPrTracking has its own five plateau-buster helpers.
         // ── Minimalist PR tracking helpers ────────────────────────────────────────
         // Mirrors the personal-app's simple mode: auto-increment when the last
-        // session hit maxReps, plus a "Plateau detected" flag after six
-        // identical sessions. No downweight.
+        // session hit maxReps. No downweight.
 
         // The weight one PR bump above `lastWeight` and the real jump to it, or
         // null when a cable stack exercise has nothing heavier to make. The
@@ -136,38 +74,38 @@
             };
         }
 
-        // Six, as in the personal app (b5bda0c). Three flagged too eagerly: a
-        // lift can sit at one weight for three sessions on the way to the top
-        // of its range, and that is progress rather than a plateau.
-        const STAGNATION_SESSIONS = 6;
-
-        function getMinimalistStagnation(exerciseId, workoutHistory) {
-            if (!workoutHistory || workoutHistory.length < STAGNATION_SESSIONS) return null;
-
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            const recent = workoutHistory
-                .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
-                    if (workoutDate > today) return false;
-                    if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
-                    const exercise = w.exercises.find(e => e.id === exerciseId);
-                    if (!exercise) return false;
-                    if (!exercise.reps || !exercise.weight) return false;
-                    if (exercise.reps === 'NA' || exercise.weight === 'NA') return false;
-                    return true;
-                })
-                .sort((a, b) => new Date(b.date) - new Date(a.date))
-                .slice(0, STAGNATION_SESSIONS);
-
-            if (recent.length < STAGNATION_SESSIONS) return null;
-
-            const exercises = recent.map(w => w.exercises.find(e => e.id === exerciseId));
-            const first = exercises[0];
-            const allSame = exercises.every(e => e.weight === first.weight && e.reps === first.reps);
-            return allSame ? { weight: first.weight, reps: first.reps } : null;
+        // The Rep target: the reps a client is chasing this session, in one
+        // place for the card's reps control, its big "x N reps" line and the
+        // "+1 rep" chip. Every non-advanced mode reads it.
+        //
+        //   - `repsRange` is the dropdown's range (min is one below the goal
+        //     min, the failed-set bottom), or null when there is no range.
+        //   - `previous` is last session's entry for the exercise, the same one
+        //     the "Last:" line reads.
+        //   - `weightGoesUp` is true when the weight bump (getMinimalistPR)
+        //     applies: the heavier weight starts the range over at its min.
+        //
+        // Returns { reps, plusOne }. `reps` is a string ('' when there is
+        // nothing to suggest). `plusOne` is true only when the target is
+        // exactly last reps plus one: a first session, a weight bump, or a
+        // target that exists only because clamping pulled it into a changed
+        // range is not progress at the same weight, so it gets no chip.
+        function getRepTarget(exercise, repsRange, previous, weightGoesUp) {
+            const lastReps = parseInt(previous && previous.reps);
+            const hasLast = !isNaN(lastReps);
+            const goalMin = Number(exercise && exercise.minReps);
+            if (!repsRange) {
+                if (weightGoesUp) return { reps: goalMin >= 1 ? String(goalMin) : '', plusOne: false };
+                // A legacy row can hold reps of -1 or less: last plus one is
+                // then below 1, which no set can be, so the box stays empty.
+                return hasLast && lastReps + 1 >= 1
+                    ? { reps: String(lastReps + 1), plusOne: true } : { reps: '', plusOne: false };
+            }
+            const clamp = (n) => Math.min(repsRange.max, Math.max(repsRange.min, n));
+            const rangeMin = clamp(goalMin >= 1 ? goalMin : repsRange.min);
+            if (weightGoesUp || !hasLast) return { reps: String(rangeMin), plusOne: false };
+            const target = clamp(lastReps + 1);
+            return { reps: String(target), plusOne: target === lastReps + 1 };
         }
 
         // Fewest consecutive improvements that earn a badge. One: a single
@@ -395,7 +333,7 @@
             return streak;
         }
 
-        // The mirror image of getMinimalistStagnation: how many consecutive
+        // How many consecutive
         // times this lift has moved *forward*. Same history walk, no slice —
         // a streak has no ceiling. Renders as the gold-outline flame pill in the
         // exercise header.

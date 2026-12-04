@@ -16,12 +16,14 @@
 //     coachPreset; Save writes cableStack true to that exercise only;
 //   - the card suggests 54 with a +1.5 tag; at 84.5 six identical sessions
 //     give no tag and no plateau banner, while a control still gets one;
-//   - prTracking: a normal exercise at the top gets "Strength Gains", a cable
-//     stack one at 84.5 gets nothing;
+//   - prTracking: a normal exercise at the top gets the "+N lbs" weight
+//     increase, a cable stack one at 84.5 gets nothing;
 //   - the field survives Jessi's revision rebuild.
 //
 // To verify this test is real: drop the resolveCableStack block from
-// getMinimalistPR. The card then reads 53.75 where this expects 54.
+// getMinimalistPR. The card then reads 53.75 where this expects 54. Let the
+// stack raise 84.5, or give it a chip there, and the at-the-top assertions
+// fail (no weight carry, no tag, control keeps exactly +2.5 lbs).
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
@@ -210,12 +212,12 @@ const sessions = (offsets, weights) => offsets.map(o => workoutEntry({
         const cable = { [TARGET]: { increment: 2.5, cableStack: true } };
         let r = await tagsAtTop(config(jessi, cable));
         eq(r.target, { weight: '84.5', tag: null }, 'minimalist: at 84.5 weight carries and there is no tag or banner');
-        eq(r.control.tag !== null, true, 'minimalist: the control still gets a tag');
+        eq(r.control.tag, '+2.5 lbs', 'minimalist: the control still gets the weight increase');
 
         r = await tagsAtTop(config({ prTracking: true, splitRevision: REV }, cable));
         eq(r.target.tag, null, 'prTracking: at 84.5 no recommendation');
-        eq(r.control.tag, 'Strength Gains Detected - Weight Increase Recommended',
-            'prTracking: the control still gets its recommendation');
+        eq(r.control.tag, '+2.5 lbs',
+            'prTracking: the control still gets the weight increase');
 
         // --- The revision rebuild seeds the table's flags ---------------------
         await seed(page, config({ ...jessi, splitRevision: REV - 1 }, { [TARGET]: { cableStack: true } }), flat);

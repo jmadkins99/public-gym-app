@@ -125,29 +125,24 @@
                 </div>
             );
 
-            // Check for PR tracking recommendations (only for standard exercises when prTracking is enabled)
             // The cable stack sits behind the Jessi gate, so every PR helper
             // below sees the exercise without a stray cableStack flag elsewhere.
             const prExercise = gateCableStack(exercise, isJessi);
             const noBump = isNoBump(exercise);
-            const rawPrRecommendation = prTracking && !isLogged && !noBump && (exercise.type === 'standard' || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio'))
-                ? getPRTrackingRecommendation(exercise.id, workoutHistory)
-                : null;
-            // A cable stack exercise already at the top has no heavier weight to recommend.
-            const prRecommendation = rawPrRecommendation && rawPrRecommendation.type === 'strength'
-                && isAtCableTop(prExercise, rawPrRecommendation.weight) ? null : rawPrRecommendation;
 
             // Advanced PR tracking state machine (standard + bodyweight)
             const isStandardOrBw = exercise.type === 'standard' || exercise.type === 'bodyweight'
                 || (!exercise.type && !exercise.isCardio && exercise.typeId !== 'cardio');
             const showAdvancedPR = advancedPrTracking && !isLogged && isStandardOrBw;
 
-            // Minimalist PR tracking (Jessi, and anyone else opted in via minimalistPrTracking)
-            const showMinimalistPR = minimalistPrTracking && !isLogged && isStandardOrBw;
-            const minimalistPR = showMinimalistPR ? getMinimalistPR(prExercise, workoutHistory) : null;
-            const rawStagnation = showMinimalistPR && !minimalistPR && !noBump ? getMinimalistStagnation(exercise.id, workoutHistory) : null;
-            // Sitting at the cable stack's top is the ceiling, not a plateau.
-            const minimalistStagnation = rawStagnation && isAtCableTop(prExercise, rawStagnation.weight) ? null : rawStagnation;
+            // The weight increase at the top of the rep range, for every client
+            // whatever their tracking mode; only advanced mode keeps its own
+            // weight logic.
+            // Read on a logged card too, so the suggestion (and every hint
+            // that follows from it) is the same before LOG, after LOG and
+            // after a reload.
+            const weightPR = !advancedPrTracking && isStandardOrBw
+                ? getMinimalistPR(prExercise, workoutHistory) : null;
             // Computed from submitted history, but rendered only before LOG:
             // once a card is in today's logged-review state, a current-session
             // PR badge replaces the stale numeric streak if this set improved.
@@ -506,8 +501,8 @@
                         || advAutoRegulation?.weight || advPlateauDecrement?.weight
                         || previous?.weight || '';
                 }
-                if (minimalistPrTracking && minimalistPR) {
-                    return minimalistPR.weight;
+                if (weightPR) {
+                    return weightPR.weight;
                 }
                 // startingWeight seeds a brand-new exercise so the client
                 // has a number to work from on its first session. Only
@@ -516,6 +511,17 @@
                 return previous?.weight || exercise.startingWeight || '';
             })();
 
+            // Reps dropdown, parity with the personal app's per-exercise
+            // dropdown: one below min reps up to max reps, see
+            // getRepsDropdownRange. Unlike the free-type field this ALWAYS has
+            // a value selected, so a one-tap LOG records it. Only the bottom
+            // feeds the PR logic (isFailedSet).
+            const repsRange = getRepsDropdownRange(exercise, repsDropdown);
+            // The Rep target (getRepTarget) is what the reps control starts on
+            // in every mode but advanced. The weight bump is read here even on
+            // a logged card, so a reload cannot change the target.
+            const weightGoesUp = !!weightPR;
+            const repTarget = getRepTarget(exercise, repsRange, previous, weightGoesUp);
             const placeholderReps = (() => {
                 if (advancedPrTracking) {
                     if (advPrWeightRecovery?.reps) return advPrWeightRecovery.reps;
@@ -526,50 +532,42 @@
                     if (previous?.reps) return String(parseInt(previous.reps) + 1);
                     return '';
                 }
-                if (noBump && previous?.reps) return String(previous.reps);
-                if (minimalistPrTracking && previous?.reps) {
-                    return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
-                        ? (exercise.minReps || 0).toString()
-                        : Math.max(parseInt(previous.reps) + 1, exercise.minReps || 0).toString();
-                }
-                if (prTracking && previous?.reps) {
-                    return parseInt(previous.reps) >= (exercise.maxReps || Infinity)
-                        ? (exercise.minReps || 0).toString()
-                        : Math.max(parseInt(previous.reps) + 1, exercise.minReps || 0).toString();
-                }
-                return previous?.reps || '';
+                return repTarget.reps;
             })();
-
-            // Reps dropdown, parity with the personal app's per-exercise
-            // dropdown: one below min reps up to max reps, see
-            // getRepsDropdownRange. Unlike the free-type field this ALWAYS has
-            // a value selected, so a one-tap LOG records it. After a weight
-            // bump (the minimalist PR, or prTracking's "Strength Gains") the
-            // target resets to the bottom of the goal range for the new
-            // heavier load; otherwise last session's reps carry over, clamped
-            // into the dropdown range. First-ever session falls back the same
-            // way. Only the bottom feeds the PR logic (isFailedSet).
-            const repsRange = getRepsDropdownRange(exercise, repsDropdown);
             const repsDropdownOptions = repsRange
                 ? Array.from({ length: repsRange.max - repsRange.min + 1 },
                              (_, i) => String(repsRange.min + i))
                 : null;
             const repsDropdownDefault = (() => {
                 if (!repsRange) return '';
+                if (!advancedPrTracking) return repTarget.reps;
+                // Advanced mode keeps its own reps logic: last session's
+                // reps, clamped into the dropdown range.
                 const clamp = (n) => String(Math.min(repsRange.max, Math.max(repsRange.min, n)));
                 const fallback = clamp(exercise.minReps || repsRange.min);
-                if (minimalistPR || prRecommendation?.type === 'strength') return fallback;
                 const prev = parseInt(previous?.reps);
                 return isNaN(prev) ? fallback : clamp(prev);
             })();
 
+            // The suggestion: the weight the card proposes (the bumped weight,
+            // else what the weight box starts on). Its hints (the chips and the
+            // highlighted borders) show only while the weight box holds exactly
+            // that, so editing the weight away hides them and editing back
+            // restores them. On a logged card the box holds the logged weight,
+            // so a set logged at an edited weight stays unhighlighted after a
+            // reload.
+            const suggestedWeight = (weightPR ? weightPR.weight
+                : (previous?.weight || exercise.startingWeight || ''));
+            const weightMatches = parseFloat(stdWeightValue) === parseFloat(suggestedWeight)
+                || String(stdWeightValue) === String(suggestedWeight);
+            const showHints = !advancedPrTracking && weightMatches;
+            const weightHint = showHints && weightGoesUp;
+            const repsHint = showHints && repTarget.plusOne;
             const stdWeightBorder = (() => {
                 if (advancedPrTracking) {
                     if (advPrWeightRecovery || advAutoRegulation) return '2px solid #4CAF50';
                     if (showPlateauBuster || advFailedRetry) return '2px solid #ff9500';
                 }
-                if (minimalistPrTracking && minimalistPR) return '2px solid #4CAF50';
-                if (prRecommendation) return `2px solid ${prRecommendation.borderColor}`;
                 return undefined;
             })();
 
@@ -621,8 +619,6 @@
                                 : null);
                     return (
                         <div className="breakdown" data-gympin-breakdown-panel={exercise.id}>
-                            {pinRow('Warmup 1', '70%', b.warmup1)}
-                            {pinRow('Warmup 2', '90%', b.warmup2)}
                             {/* The top set only says something once the stack has
                                 run out and plates are involved; otherwise it is
                                 the number already shown above it. */}
@@ -657,19 +653,15 @@
                     : advPlateauDecrement ? { cls: 'flat', text: '-' + advPlateauDecrement.increment + ' lbs' }
                     : showPlateauBuster ? { cls: 'flat', text: 'Plateau buster' }
                     : null)
-                : minimalistPrTracking
-                ? (minimalistPR ? { cls: 'up', text: '+' + minimalistPR.increment + ' lbs' }
-                    : minimalistStagnation ? { cls: 'flat', text: 'Plateau detected' }
-                    : null)
-                : prRecommendation
-                ? { cls: prRecommendation.type === 'strength' ? 'up' : 'flat',
-                    text: prRecommendation.message }
+                : weightHint ? { cls: 'up', text: '+' + weightPR.increment + ' lbs' }
+                : repsHint ? { cls: 'up', text: '+1 rep' }
                 : null;
 
             // What the hero shows as the rep target: whatever the field below it
             // is actually going to log, so the two can never disagree.
             const typedReps = usesTypedReps(exercise);
-            const typedRepsValue = data.reps !== undefined ? data.reps : (previous?.reps || '');
+            const typedRepsValue = data.reps !== undefined ? data.reps
+                : advancedPrTracking ? (previous?.reps || '') : repTarget.reps;
             const heroReps = typedReps ? typedRepsValue
                 : data.reps !== undefined ? data.reps
                 : (repsDropdownOptions ? repsDropdownDefault : (placeholderReps || ''));
@@ -699,7 +691,7 @@
                             <div className="hero-weight">
                                 {stdWeightValue || '—'}<span className="hero-unit">lbs</span>
                             </div>
-                            <div className="hero-reps">× {heroReps}</div>
+                            <div className="hero-reps">× {heroReps || '—'} reps</div>
                             {heroTag ? (
                                 <div className={'hero-tag ' + heroTag.cls}>{heroTag.text}</div>
                             ) : null}
@@ -720,6 +712,7 @@
                                     type="number"
                                     inputMode="decimal"
                                     className={`input-field ${fieldErrors[`${exercise.id}-weight`] ? 'error' : ''}`}
+                                    data-highlight={weightHint ? 'true' : undefined}
                                     value={stdWeightValue}
                                     onChange={(e) => handleInputChange(exercise.id, 'weight', e.target.value)}
                                     placeholder={previous?.weight || ''}
@@ -736,6 +729,7 @@
                                         min="1"
                                         step="1"
                                         data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         value={typedRepsValue}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
@@ -745,6 +739,7 @@
                                     <select
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
                                         data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         value={data.reps !== undefined ? data.reps : repsDropdownDefault}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
                                         disabled={isLogged}
@@ -757,10 +752,12 @@
                                     <input
                                         type="number"
                                         inputMode="numeric"
+                                        data-field="reps"
+                                        data-highlight={repsHint ? 'true' : undefined}
                                         className={`input-field ${fieldErrors[`${exercise.id}-reps`] ? 'error' : ''}`}
-                                        value={data.reps || ''}
+                                        value={data.reps !== undefined ? data.reps : (advancedPrTracking ? '' : repTarget.reps)}
                                         onChange={(e) => handleInputChange(exercise.id, 'reps', e.target.value)}
-                                        placeholder={placeholderReps}
+                                        placeholder={advancedPrTracking ? placeholderReps : undefined}
                                         disabled={isLogged}
                                     />
                                 )}
