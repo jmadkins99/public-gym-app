@@ -1,6 +1,6 @@
         // Migrate existing data to namespaced keys (one-time migration for existing users)
         function migrateToNamespacedStorage() {
-            const keysToMigrate = ['gymWorkoutHistory', 'gymExerciseConfig', 'lastBackupReminder'];
+            const keysToMigrate = ['gymWorkoutHistory', 'gymExerciseConfig', 'gymScheduleConfig', 'lastBackupReminder'];
 
             keysToMigrate.forEach(key => {
                 // Check if data exists in the old location (without namespace)
@@ -108,6 +108,6 @@
                 totalWorkoutDays: 2
             };
 
-            storage.setItem('gymScheduleConfig', JSON.stringify(defaultSchedule));
+            storage.setItem(JSON.stringify(defaultSchedule));
         }
 
