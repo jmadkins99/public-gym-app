@@ -220,9 +220,13 @@
                         .forEach((docId) => batch.delete(settingsCol.doc(docId)));
                     lastSaved.clear();
                     clearGeneration++;
+                    // Clear the mirror now, not after the commit settles: the
+                    // app opens setup at once, and a save made before the
+                    // commit settles must stay in the mirror.
+                    const mirrorCleared = mirror.clearAll();
                     return batch.commit()
                         .catch((e) => console.warn('[repo] cloud clear failed:', e))
-                        .then(() => mirror.clearAll());
+                        .then(() => mirrorCleared);
                 },
 
                 status: () => ({

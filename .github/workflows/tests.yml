@@ -53,20 +53,37 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bash run.sh
 
+  # A branch that changes an app file (js/, css/, index.html) must raise
+  # index.html's ?v= above main's, or clients keep a cached copy. Skipped on
+  # the merge push to main like the shards. See tests/tools/check-cache-bust.js.
+  cache-bust:
+    name: "?v= bump"
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the merge-base with main needs the history
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node tests/tools/check-cache-bust.js origin/main HEAD
+
   # The one check the "protect main" ruleset requires, so the shard count can
   # change without touching the ruleset. `always()` because a job skipped
   # after a failed shard would count as passing; this one has to fail instead.
-  # The one skip it accepts is the merge push to main, where the shards are
-  # skipped on purpose.
+  # The one skip it accepts is the merge push to main, where the shards and the
+  # ?v= check are skipped on purpose.
   test:
-    needs: shard
+    needs: [shard, cache-bust]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
-          result="${{ needs.shard.result }}"
           merge_push="${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
-          [ "$result" = success ] || { [ "$merge_push" = true ] && [ "$result" = skipped ]; }
+          for result in "${{ needs.shard.result }}" "${{ needs.cache-bust.result }}"; do
+            [ "$result" = success ] || { [ "$merge_push" = true ] && [ "$result" = skipped ]; } || exit 1
+          done
 
   deploy:
     needs: test
