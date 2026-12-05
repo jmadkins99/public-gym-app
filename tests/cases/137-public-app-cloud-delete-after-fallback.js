@@ -25,8 +25,12 @@
 // Each call is compared by its full path (publicUsers/u/workouts/<id>), so a
 // delete of the same id in another collection does not pass for the workout's.
 //
-// To verify this test is real: in createFirestoreRepo's saveHistory, drop the
-// `shownIds` check on the delete and run 1 fails.
+// Since ticket #15 a failed device copy no longer changes what the load
+// shows, so the `shownIds` check on the delete is a second line of defence
+// that no load path reaches today; section 1 pins the deletes that remain.
+// To verify this test is real: in createFirestoreRepo's saveHistory, stop
+// removing a deleted id from the cloud (drop the `track(...delete...)`) and
+// 1 and 3 fail.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
@@ -98,15 +102,16 @@ const D = session('w-d', '2026-11-26T16:00:00.000Z');
         // 1 and 2. The device copy fails; the load falls back to the old copy.
         const fallback = await page.evaluate(REPO_PROBE, {
             cloud: [A, B, C], device: [A], failDeviceCopy: true,
-            saves: [[A, D], [D], []],
+            saves: [[A, B, C, D], [B, C, D], [B, C]],
         });
-        eq(fallback.shown, ['w-a'], 'the failed device copy falls back to the old device history');
+        eq(fallback.shown.slice().sort(), ['w-a', 'w-b', 'w-c'],
+            'the failed device copy still shows every cloud session (ticket #15)');
         eq(fallback.perSave[0], ['set ' + W + 'w-d'],
-            'the first save after the fallback uploads D and deletes no cloud workout');
+            'the first save after the failed copy uploads D and deletes no cloud workout');
         eq(fallback.perSave[1], ['delete ' + W + 'w-a'],
-            'a session the fallback load showed is still deleted when a save leaves it out');
+            'a session the load showed is still deleted when a save leaves it out');
         eq(fallback.perSave[2], ['delete ' + W + 'w-d'],
-            'a session saved after the fallback is still deleted when a save leaves it out');
+            'a session saved after the failed copy is still deleted when a save leaves it out');
 
         // 3. A normal load: removing a session still deletes it from the cloud.
         const normal = await page.evaluate(REPO_PROBE, {
