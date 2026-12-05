@@ -36,7 +36,7 @@
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
-const { eq } = require('../lib/assert');
+const { eq, canonical } = require('../lib/assert');
 const { setNow, localDate, daysAgo } = require('../lib/clock');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
@@ -84,17 +84,6 @@ const session = (date, { day = 1, submitted = true, weight = '160' } = {}) => wo
     date: new Date(date).toISOString(), day, submitted,
     exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight, reps: '6' }],
 });
-
-// JSON with every object's keys sorted, so two workouts with the same fields
-// in a different order compare equal. Arrays keep their order.
-const canonical = (v) => {
-    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
-    if (v && typeof v === 'object') {
-        return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
-            .map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
-    }
-    return JSON.stringify(v);
-};
 
 // A workout's contents without its entryId, which the import adds to a row
 // that lacks one.

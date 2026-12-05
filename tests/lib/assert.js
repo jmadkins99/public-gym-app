@@ -1,9 +1,20 @@
 // Tiny assertion helpers. Throw on failure — the test runner sees the
 // non-zero exit code and reports the case as a [FAIL].
 
+// JSON with every object's keys sorted, so two objects with the same fields
+// in a different order compare equal, at any depth. Arrays keep their order.
+function canonical(v) {
+    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+    if (v && typeof v === 'object') {
+        return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
+            .map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+    }
+    return JSON.stringify(v);
+}
+
 function eq(actual, expected, msg) {
-    const a = JSON.stringify(actual);
-    const e = JSON.stringify(expected);
+    const a = canonical(actual);
+    const e = canonical(expected);
     if (a !== e) {
         throw new Error(`${msg || 'assertEq'}\n  expected: ${e}\n  actual:   ${a}`);
     }
@@ -19,4 +30,4 @@ function contains(haystack, needle, msg) {
     }
 }
 
-module.exports = { eq, ok, contains };
+module.exports = { eq, ok, contains, canonical };
