@@ -6,6 +6,24 @@
 //   2. Arrays in a different order are different.
 //   3. A changed value is different.
 //   4. A failure prints the expected and actual values.
+//   5. Value rules are JSON.stringify's: a hole is null, undefined in an array
+//      is null, an undefined object field is dropped, toJSON runs once and
+//      gets its key.
+//
+// Deliberate breaks, each turning a named assertion red:
+//   - compare with plain JSON.stringify (key order matters): "same fields in
+//     another order ... are equal";
+//   - sort array elements too: "arrays in a different order must differ";
+//   - skip a changed value (compare keys only): "a changed value must differ";
+//   - skip holes in arrays (the old canonical): "a hole must differ from
+//     an empty array" and "a hole is null, as in JSON.stringify";
+//   - treat undefined array elements as dropped: "an undefined element must
+//     differ from a value";
+//   - ignore toJSON: "two different Dates must differ";
+//   - call toJSON twice or without the key: "toJSON runs once" and
+//     "toJSON gets its key";
+//   - omit expected or actual from the failure text: "failure must print
+//     expected and actual".
 
 const { eq } = require('../lib/assert');
 
@@ -25,6 +43,13 @@ if (!fails([0, 4, undefined], [0, 4, 5])) throw new Error('an undefined element 
 eq(fails({ a: 1, b: undefined }, { a: 1 }), null, 'an undefined object field is dropped');
 if (!fails(new Date(0), new Date(1000))) throw new Error('two different Dates must differ');
 eq(fails({ d: new Date(5) }, { d: new Date(5) }), null, 'equal Dates are equal');
+if (!fails(Array(1), [])) throw new Error('a hole must differ from an empty array');
+eq(fails(Array(2), [null, null]), null, 'a hole is null, as in JSON.stringify');
+eq(fails({ a: [, 1] }, { a: [null, 1] }), null, 'a hole nested in an object is null');
+const calls = [];
+const probe = { toJSON(key) { calls.push(key); return { z: 1, a: 2 }; } };
+eq(fails({ p: probe }, { p: { a: 2, z: 1 } }), null, 'toJSON output is compared, key-sorted');
+eq(calls, ['p'], 'toJSON runs once and gets its key');
 const msg = fails({ a: 1 }, { a: 2 });
 if (!/expected: \{"a":2\}/.test(msg) || !/actual:\s+\{"a":1\}/.test(msg)) {
     throw new Error('failure must print expected and actual, got: ' + msg);
