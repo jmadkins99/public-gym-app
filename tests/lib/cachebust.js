@@ -1,7 +1,8 @@
 // Reads the ?v= cache-bust off index.html's local URLs, for case 165 and
 // tools/check-cache-bust.js. A local URL is a src or href that is not
 // http(s):, protocol-relative or a data: URI.
-const LOCAL_URL = /\b(?:src|href)="((?!https?:|\/\/|data:)[^"]*)"/g;
+// Either quote style and spaces around the = are read.
+const LOCAL_URL = /\b(?:src|href)\s*=\s*(?:"((?!https?:|\/\/|data:)[^"]*)"|'((?!https?:|\/\/|data:)[^']*)')/gi;
 
 // Every local URL in the html as { url, v }, v being the ?v= text, or null
 // when the URL has none.
@@ -10,8 +11,9 @@ function localVersions(html) {
   let m;
   LOCAL_URL.lastIndex = 0;
   while ((m = LOCAL_URL.exec(html))) {
-    const q = /[?&]v=([^&]*)/.exec(m[1]);
-    out.push({ url: m[1], v: q ? q[1] : null });
+    const url = m[1] !== undefined ? m[1] : m[2];
+    const q = /[?&]v=([^&]*)/.exec(url);
+    out.push({ url, v: q ? q[1] : null });
   }
   return out;
 }

@@ -1,21 +1,19 @@
 // Tiny assertion helpers. Throw on failure — the test runner sees the
 // non-zero exit code and reports the case as a [FAIL].
 
-// JSON with every object's keys sorted, so two objects with the same fields
-// in a different order compare equal, at any depth. Arrays keep their order.
-// Every other value follows JSON.stringify's rules: toJSON is honoured, an
-// undefined or function in an array is null, and in an object it is dropped.
+// JSON.stringify with every object's keys sorted, so two objects with the
+// same fields in a different order compare equal, at any depth. Arrays keep
+// their order. Every other rule is JSON.stringify's own, because it does the
+// walking: toJSON is called once, with its key; a hole or an undefined or
+// function in an array is null; in an object it is dropped. The replacer sees
+// each value after toJSON and returns a key-sorted copy of a plain object.
 function canonical(v) {
-    if (v && typeof v.toJSON === 'function') v = v.toJSON();
-    if (Array.isArray(v)) {
-        return '[' + v.map(x => (canonical(x) === undefined ? 'null' : canonical(x))).join(',') + ']';
-    }
-    if (v && typeof v === 'object') {
-        return '{' + Object.keys(v).sort()
-            .map(k => [k, canonical(v[k])]).filter(([, c]) => c !== undefined)
-            .map(([k, c]) => JSON.stringify(k) + ':' + c).join(',') + '}';
-    }
-    return JSON.stringify(v);
+    return JSON.stringify(v, (key, val) => {
+        if (val && typeof val === 'object' && !Array.isArray(val)) {
+            return Object.fromEntries(Object.keys(val).sort().map(k => [k, val[k]]));
+        }
+        return val;
+    });
 }
 
 function eq(actual, expected, msg) {
