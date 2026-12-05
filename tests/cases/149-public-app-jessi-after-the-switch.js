@@ -3,8 +3,8 @@
 // What Jessi sees after his phone crosses to revision 20 (Josh's
 // Anterior/Posterior program), through the real app:
 //
-//   1. His first Day is Anterior, even though his last session was Full Body
-//      day 1 and the weekday map says nothing about it.
+//   1. On a Monday his first Day is Anterior, his weekday map's Day, even
+//      though his last session was Full Body day 1.
 //   2. The old Full Body session still shows in History, labelled "Full Body",
 //      with the rows it was logged with (his old ids match nothing in the new
 //      program, so nothing is hidden and no NA rows appear).
@@ -22,10 +22,14 @@ const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { readDeckNames, readDeckCard, bottomNav, readHistorySessions } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
+const { setNow } = require('../lib/clock');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';
+// His Day comes from his weekday map (Monday: Anterior), so the page clock is
+// pinned to a Monday.
+const MONDAY = '2026-11-23T12:00:00-07:00';
 const OLD_FLIES = '8acc159e-fc2a-4d5a-9c61-e75908ca1928';
 
 const fullBodyConfig = () => ({
@@ -41,12 +45,7 @@ const schedule = () => ({
         .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
 });
 
-const oldDate = () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 3);
-    d.setHours(9, 0, 0, 0);
-    return d.toISOString();
-};
+const oldDate = () => new Date(Date.parse(MONDAY) - 3 * 864e5 - 3 * 36e5).toISOString();   // Friday 09:00
 
 async function load(page, config, history) {
     await seedPublicApp(page, { exerciseConfig: config, workoutHistory: history, schedule: schedule() });
@@ -64,6 +63,7 @@ async function load(page, config, history) {
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, MONDAY);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
         const old = workoutEntry({
@@ -73,7 +73,7 @@ async function load(page, config, history) {
         await load(page, fullBodyConfig(), [old]);
 
         // 1. First Day is Anterior.
-        eq((await readDeckNames(page)).slice(0, 2), ['Chest Flies', 'Low to High Flies'], 'his first Day is Anterior');
+        eq((await readDeckNames(page)).slice(0, 2), ['Chest Flies', 'Low to High Flies'], 'on a Monday his first Day is Anterior');
 
         // 3. "Last:" starts fresh.
         const flies = await readDeckCard(page, 'Chest Flies');
@@ -110,7 +110,7 @@ async function load(page, config, history) {
         eq(kept, ['My Chest Flies', false], 'his rename and cable flag survive a load');
 
         eq(errors, [], 'no console errors');
-        console.log('PASS: after the switch Jessi opens on Anterior, keeps his history and his edits.');
+        console.log('PASS: after the switch Jessi opens on Monday\'s Anterior, keeps his history and his edits.');
     } finally {
         await browser.close();
         await server.stop();

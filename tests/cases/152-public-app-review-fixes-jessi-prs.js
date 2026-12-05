@@ -8,8 +8,8 @@
 //     never write false, and switching it off in the form drops the field;
 //   - advancedPrTracking: a plateau-buster flag shows no "Plateau buster" tag
 //     at increment 0 or at the cable top (a control with neither still does);
-//   - alternation: his most recent session decides, and a Full Body session
-//     (not Anterior/Posterior) as the latest means Anterior;
+//   - his Day comes from his weekday map on the local date (each weekday,
+//     and 18:00 Phoenix, already tomorrow in UTC), never from his history;
 //   - the revision-20 switch closes only today's open sessions.
 //
 // To verify this test is real: drop the isJessi gate around the card's
@@ -187,25 +187,40 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         s = await state(config(adv, { [TARGET]: { increment: 2.5 } }), [hrow(1, 'NA', 'NA'), hrow(2, '40', '4', true)]);
         eq(s.weight, '37.5', 'below the cap the decrement still applies behind an NA row');
 
-        // --- Alternation: the latest session decides --------------------------
-        const alt = await page.evaluate(() => {
-            const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
-            const row = (n, day, id) => ({ date: new Date(Date.now() - n * 864e5).toISOString(),
-                day, submitted: true, exercises: [{ id }] });
-            const now = new Date();
-            return {
-                fullBodyLatest: getJessiDefaultDay([row(4, 1, 'a'), row(1, 1, 'fb')], roster, now),
-                anteriorLatest: getJessiDefaultDay([row(4, 2, 'p'), row(1, 1, 'a')], roster, now),
-            };
-        });
-        eq(alt, { fullBodyLatest: 1, anteriorLatest: 2 },
-            'a Full Body latest session means Anterior, not the opposite of an older Anterior');
-        const undated = await page.evaluate(() => {
-            const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
-            const dated = { date: new Date(Date.now() - 864e5).toISOString(), day: 1, submitted: true, exercises: [{ id: 'a' }] };
-            return getJessiDefaultDay([{ day: 1, submitted: true, exercises: [{ id: 'fb' }] }, dated], roster, new Date());
-        });
-        eq(undated, 2, 'an undated first row cannot hide a valid Anterior session');
+        // --- His weekday map decides, on the local date ----------------------
+        // A page of its own in Phoenix (UTC-7), so 18:00 local on a Monday is
+        // already Tuesday in UTC.
+        {
+            const tz = await browser.newPage();
+            const tzErrors = attachConsole(tz);
+            await tz.emulateTimezone('America/Phoenix');
+            await tz.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
+            const days = await tz.evaluate(() => {
+                const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
+                const at = (iso) => new Date(iso);
+                const row = (iso, day, id) => ({ date: iso, day, submitted: true, exercises: [{ id }] });
+                // Mon 2026-11-23 .. Sun 2026-11-29, at local noon.
+                const week = [23, 24, 25, 26, 27, 28, 29].map(d =>
+                    getJessiDefaultDay([], roster, at('2026-11-' + d + 'T12:00:00-07:00')));
+                return {
+                    week,
+                    mondayEveningUtcTuesday: getJessiDefaultDay([], roster, at('2026-11-23T18:00:00-07:00')),
+                    // Anterior yesterday (Monday) and a skipped Wednesday must
+                    // not shift Thursday: the map, not his history, decides.
+                    afterAnterior: getJessiDefaultDay([row('2026-11-25T12:00:00-07:00', 1, 'a')], roster,
+                        at('2026-11-26T12:00:00-07:00')),
+                    afterSkip: getJessiDefaultDay([row('2026-11-24T12:00:00-07:00', 2, 'p')], roster,
+                        at('2026-11-26T12:00:00-07:00')),
+                };
+            });
+            eq(days.week, [1, 2, 1, 2, 1, 2, 1],
+                'Mon-Sun open on Anterior, Posterior, Anterior, Posterior, Anterior, Posterior, Anterior');
+            eq(days.mondayEveningUtcTuesday, 1, 'Monday 18:00 local (Tuesday in UTC) is still Monday, so Anterior');
+            eq(days.afterAnterior, 2, 'Thursday after an Anterior Wednesday is Posterior, as the map says');
+            eq(days.afterSkip, 2, 'a skipped Wednesday does not shift Thursday off Posterior');
+            eq(tzErrors, [], 'no console errors on the Phoenix page');
+            await tz.close();
+        }
 
         // --- The revision-20 switch closes only today's open sessions ---------
         const closed = await page.evaluate((rev) => {
@@ -219,7 +234,7 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         eq(closed, [true, false], "today's open session is closed, an older one is left alone");
 
         eq(errors, [], 'no console errors');
-        console.log('PASS: review fixes A: cable stack Jessi-only and true-or-absent, plateau limits, alternation, switch scope');
+        console.log('PASS: review fixes A: cable stack Jessi-only and true-or-absent, plateau limits, weekday map, switch scope');
     } finally {
         await browser.close();
         await server.stop();

@@ -272,9 +272,10 @@
             { dayOfWeek: 'Sunday',    workoutDayNumber: 2 },
         ];
 
-        // Jessi's weekday map. His program is two days again (Anterior 1,
-        // Posterior 2) but his Day comes from the alternation, not from this
-        // map, so it only has to fit two days: every weekday is listed (an
+        // Jessi's weekday map. His program is two days (Anterior 1, Posterior
+        // 2) and his Day comes from THIS constant on the local date
+        // (getJessiDefaultDay), not from his saved copy of it. The saved copy
+        // only has to fit two days: every weekday is listed (an
         // omitted weekday is a rest day, and getTodayDay() would return null on
         // it) and none points past day 2. Fresh installs get this from
         // buildJessiPreset; existing devices from migrateJessiSplit, which

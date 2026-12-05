@@ -2,7 +2,7 @@
         // JESSI'S PROGRAM
         // ====================================================================
         // Jessi (he/him) follows Josh's program, name for name, id for id and in
-        // the same order: since Nov 2026 two alternating days, Anterior (1) and
+        // the same order: since Nov 2026 two days, Anterior (1) and
         // Posterior (2), 22 exercises, replacing the Sep 2026 Full Body day. A
         // program change in the personal app goes to Jessi too, unless Josh
         // says it is just for him.
@@ -69,8 +69,9 @@
         // 20 is the Nov 2026 switch back to Anterior/Posterior, on Josh's
         // 22-exercise program, from a clean slate: see
         // JESSI_CLEAN_SLATE_REVISION below. His weekday map goes to two days
-        // (JESSI_SPLIT_SCHEDULE) so nothing that reads it breaks, though his
-        // Day comes from the alternation. His old Full Body sessions stay in
+        // (JESSI_SPLIT_SCHEDULE) so nothing that reads it breaks. (His Day
+        // came from an alternation until Dec 2026 and now comes from the
+        // JESSI_SPLIT_SCHEDULE constant.) His old Full Body sessions stay in
         // History untouched, and any of them still open (unsubmitted) is
         // closed, so the new Anterior day never logs into it.
         //
@@ -279,10 +280,11 @@
         }
 
         // ====================================================================
-        // JESSI'S ALTERNATING DAYS (spec #16, F22 and F17)
+        // JESSI'S DAYS (spec #16, F22 and F17; weekday map since #60)
         // ====================================================================
-        // His two Days, Anterior (1) and Posterior (2), alternate by his own
-        // sessions instead of by weekday. Everything here is behind
+        // His two Days, Anterior (1) and Posterior (2), follow his weekday map
+        // (JESSI_SPLIT_SCHEDULE) on the local date, after today's open
+        // session and a Day he picks in Settings. Everything here is behind
         // isJessiConfig, the same mark migrateJessiSplit uses; Ian's weekday
         // map and day pills share the code around it and must not change.
 
@@ -316,17 +318,15 @@
             return null;
         }
 
-        // The Day he opens on: today's open session's Day, else the opposite of
-        // his most recent session when that was Anterior, else Anterior.
+        // The Day he opens on: today's open session's Day, else the Day his
+        // weekday map (JESSI_SPLIT_SCHEDULE) gives for the local date. His
+        // history never decides it, so a skipped day does not shift the week.
+        // The map is the constant, not his saved schedule, so an edited saved
+        // map cannot move his Day.
         function getJessiDefaultDay(history, exercisesByDay, date = new Date()) {
             const locked = getJessiLockedDay(history, exercisesByDay, date);
             if (locked) return locked;
-            // His most recent session first, then what it was: a Full Body (or
-            // any other) session as the latest means Anterior.
-            let latest = null;
-            for (const w of history) {
-                if (Number.isNaN(new Date(w.date).getTime())) continue;
-                if (!latest || new Date(w.date) > new Date(latest.date)) latest = w;
-            }
-            return latest && jessiSessionDay(latest, exercisesByDay) === 1 ? 2 : 1;
+            const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const entry = JESSI_SPLIT_SCHEDULE.find(d => d.dayOfWeek === names[date.getDay()]);
+            return entry ? entry.workoutDayNumber : 1;
         }

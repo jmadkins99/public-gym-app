@@ -70,7 +70,7 @@ plainly and fix forward on a new branch.
   before changing it, his coach preset or `migrateJessiSplit`, read
   `docs/clients/jessi-migration.md`. His migration **only touches a config
   carrying his `splitRevision` stamp**, and Jessi-only behaviour
-  (alternating days, the day lock, the Day toggle, the cable stack) keys
+  (his weekday-map Day, the day lock, the Day toggle, the cable stack) keys
   off the same stamp through `isJessiConfig`. Never write that field for
   anyone else, and never identify him by a config's shape (categories, day
   names, day count): other clients share those.

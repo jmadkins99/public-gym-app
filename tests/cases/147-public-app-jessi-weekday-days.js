@@ -1,24 +1,28 @@
 // What this test covers
 // ----------------------
-// Jessi's alternating Days (spec #16, F22 and F17), on a seeded two-day config
-// carrying his numeric `splitRevision` mark, ahead of the program switch:
-//   1. No session, or a Full Body one (rows that belong to neither day's
-//      roster), opens Anterior. After an Anterior session, Posterior; after a
-//      Posterior one, Anterior. His weekday map is ignored (here it says
-//      Posterior all week).
-//   2. Anything unsubmitted logged today locks the Day across reloads.
-//   3. Submit Day moves to the other Day, and its Day Breakdown counts the
-//      submitted Day ("Day 1 Breakdown", 1 / 3), not the next Day's roster.
-//   4. The Settings Day toggle picks a Day until midnight, survives a reload,
-//      then the alternation resumes. It is disabled once something is logged.
+// Jessi's Day comes from his weekday map (JESSI_SPLIT_SCHEDULE: Mon Anterior,
+// Tue Posterior, alternating, Sun Anterior) on the local date (ticket #60),
+// on a seeded two-day config carrying his numeric `splitRevision` mark. His
+// SAVED weekday map says Anterior all week, so every check below that lands on
+// Posterior proves the constant decides, not the saved map:
+//   1. Whatever his history (none, Anterior or Posterior yesterday), Tuesday
+//      opens Posterior and Wednesday Anterior. Tuesday 18:00 Phoenix, already
+//      Wednesday in UTC, still opens Posterior.
+//   2. Anything unsubmitted logged today locks the Day across reloads, over
+//      the map, and freezes the Settings Day toggle.
+//   3. Submit Day lands on the map's Day for today, and its Day Breakdown
+//      counts the submitted Day ("Day 2 Breakdown", 1 / 3).
+//   4. The Settings Day toggle beats the map until midnight, survives a
+//      reload, then the map resumes.
 //   5. His deck has no day pills. A config WITHOUT the mark (Ian's shape: the
-//      same two days and the same map) keeps its pills and weekday map and
-//      gets no toggle.
+//      same two days and the same saved map) keeps its pills and its saved
+//      weekday map and gets no toggle.
 //
 // To verify this test is real: make `isJessiConfig` (migrations.jessi.js)
-// return true for any config. (5) fails. Make it identify him by shape instead
-// of the mark and (5) fails too. Drop the `!w.submitted` filter on the Jessi
-// follow effect and (3) lands on the wrong Day after a reload.
+// return true for any config. (5) fails. Make getJessiDefaultDay read the
+// weekday with getUTCDay() and the 18:00 check in (1) fails. Drop the
+// `!w.submitted` filter on the Jessi follow effect and (3) lands on the wrong
+// Day after a reload.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
@@ -54,16 +58,16 @@ async function enterSet(page, id, weight, reps) {
 
 const NS = 'gym-local:';
 const ROSTER = { 1: ['a1', 'a2', 'a3'], 2: ['p1', 'p2', 'p3'] };
-const NOW = '2026-11-24T12:00:00-07:00';          // a Tuesday
+const NOW = '2026-11-24T12:00:00-07:00';          // a Tuesday: the map says Posterior
 const YESTERDAY = '2026-11-23T16:00:00.000Z';
 const TODAY = '2026-11-24T16:00:00.000Z';
 
-// Posterior (Day 2) every day of the week: the alternation must ignore it.
+// His saved map: Anterior (Day 1) every day of the week. His Day must ignore it.
 function schedule() {
     const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return {
         version: 2, scheduleIsExplicit: true, totalWorkoutDays: 2,
-        workoutDays: names.map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 2 })),
+        workoutDays: names.map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
     };
 }
 
@@ -165,16 +169,18 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
     try {
-        // === 1. Alternation from the latest Anterior/Posterior session ====
+        // === 1. The map decides, whatever his history =====================
         const cases = [
-            ['no session', [], 1],
-            ['a Full Body session', [session(YESTERDAY, 1, ['fb1', 'fb2'], { submitted: true })], 1],
-            ['an Anterior session', [session(YESTERDAY, 1, ROSTER[1], { submitted: true })], 2],
-            ['a Posterior session', [session(YESTERDAY, 2, ROSTER[2], { submitted: true })], 1],
+            ['Tuesday, no session', NOW, [], 2],
+            ['Tuesday, after an Anterior session', NOW, [session(YESTERDAY, 1, ROSTER[1], { submitted: true })], 2],
+            ['Tuesday, after a Posterior session', NOW, [session(YESTERDAY, 2, ROSTER[2], { submitted: true })], 2],
+            ['Tuesday 18:00, Wednesday in UTC', '2026-11-24T18:00:00-07:00', [], 2],
+            ['Wednesday, after a Posterior session', '2026-11-25T12:00:00-07:00',
+                [session(YESTERDAY, 2, ROSTER[2], { submitted: true })], 1],
         ];
-        for (const [label, history, want] of cases) {
-            const { page, errors } = await open(browser, server, { history });
-            eq(await activeDay(page), want, 'after ' + label + ' the Day is ' + (want === 1 ? 'Anterior' : 'Posterior'));
+        for (const [label, now, history, want] of cases) {
+            const { page, errors } = await open(browser, server, { history, now });
+            eq(await activeDay(page), want, label + ': the Day is ' + (want === 1 ? 'Anterior' : 'Posterior'));
             eq(await pills(page), 0, 'his deck has no day pills');
             eq(errors, [], 'no console errors');
             await page.close();
@@ -182,16 +188,16 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
 
         // === 2. Unsubmitted today locks the Day across reloads ============
         {
-            // Latest finished session is Posterior, so the alternation says
-            // Anterior; today's open session is on Posterior and wins.
+            // The map says Posterior today; today's open session is on
+            // Anterior and wins.
             const history = [
-                session(TODAY, 2, ROSTER[2]),
+                session(TODAY, 1, ROSTER[1]),
                 session(YESTERDAY, 2, ROSTER[2], { submitted: true }),
             ];
             const { page } = await open(browser, server, { history });
-            eq(await activeDay(page), 2, 'today\'s unsubmitted Posterior session locks Posterior');
+            eq(await activeDay(page), 1, 'today\'s unsubmitted Anterior session beats the map');
             await reload(page);
-            eq(await activeDay(page), 2, 'and the lock survives a reload');
+            eq(await activeDay(page), 1, 'and the lock survives a reload');
             await openSettings(page);
             const t = await toggle(page);
             ok(t && t.locked && t.disabled, 'the Settings toggle is locked while a session is open');
@@ -199,17 +205,17 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
             await page.close();
         }
 
-        // === 3. Submit Day moves on; the Breakdown counts the submitted Day
+        // === 3. Submit Day lands on the map's Day; the Breakdown counts the submitted Day
         {
             const history = [session(YESTERDAY, 2, ROSTER[2], { submitted: true })];
             const { page } = await open(browser, server, { history });
-            eq(await activeDay(page), 1, 'Anterior to start');
-            await enterSet(page, 'a1', '100', '6');
-            ok(await logCard(page), 'logged one Anterior card');
+            eq(await activeDay(page), 2, 'Posterior to start, as the map says for Tuesday');
+            await enterSet(page, 'p1', '100', '6');
+            ok(await logCard(page), 'logged one Posterior card');
             ok(await submitDay(page), 'Submit Day clicked');
             await waitFor(page, 'the Day Breakdown', () => /Breakdown/.test(document.body.textContent));
             const text = await page.evaluate(() => document.querySelector('.modal').textContent);
-            ok(/Day 1 Breakdown/.test(text), 'the Breakdown is for Day 1, the Day submitted: ' + text.slice(0, 60));
+            ok(/Day 2 Breakdown/.test(text), 'the Breakdown is for Day 2, the Day submitted: ' + text.slice(0, 60));
             ok(/1 \/ 3/.test(text), 'and counts its roster (1 / 3): ' + text);
             await page.evaluate(() => {
                 const b = Array.from(document.querySelectorAll('.modal-btn, button'))
@@ -217,7 +223,7 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
                 if (b) b.click();
             });
             await waitFor(page, 'the Breakdown to close', () => !document.querySelector('.modal'));
-            eq(await activeDay(page), 2, 'the deck moved to Posterior');
+            eq(await activeDay(page), 2, 'the deck stays on the map\'s Day for today, Posterior');
             await reload(page);
             eq(await activeDay(page), 2, 'and a reload agrees: the submitted Day does not lock');
             await openSettings(page);
@@ -227,22 +233,23 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
             await page.close();
         }
 
-        // === 4. The Settings toggle lasts until midnight ==================
+        // === 4. The Settings toggle beats the map until midnight ==========
         {
-            const history = [session(YESTERDAY, 2, ROSTER[2], { submitted: true })];
-            const { page } = await open(browser, server, { history });
-            eq(await activeDay(page), 1, 'Anterior to start');
+            // Sunday and Monday are both Anterior on the map, so a Posterior
+            // pick on Sunday must give way to Anterior on Monday.
+            const { page } = await open(browser, server, { now: '2026-11-29T12:00:00-07:00' });
+            eq(await activeDay(page), 1, 'Sunday opens Anterior');
             await openSettings(page);
             const t = await toggle(page);
             eq(t && t.active, 'Anterior', 'the toggle shows the active Day');
             await pickInSettings(page, 2);
             await closeSettings(page);
-            eq(await activeDay(page), 2, 'the pick changed the Day');
+            eq(await activeDay(page), 2, 'the pick beats the map');
             await reload(page);
             eq(await activeDay(page), 2, 'and it survives a reload the same day');
             await skipADay(page);
             await foreground(page);
-            await waitFor(page, 'the alternation to resume after midnight', () => {
+            await waitFor(page, 'the map (Monday: Anterior) to resume after midnight', () => {
                 const c = document.querySelector('.deck .card[data-exercise-id]');
                 return c && c.getAttribute('data-exercise-id')[0] === 'a';
             });
@@ -253,14 +260,14 @@ const foreground = (page) => page.evaluate(() => document.dispatchEvent(new Even
         {
             const { page, errors } = await open(browser, server, { jessi: false });
             ok((await pills(page)) >= 2, 'a client without the mark keeps day pills');
-            eq(await activeDay(page), 2, 'and the weekday map (Posterior all week) still picks the Day');
+            eq(await activeDay(page), 1, 'and its saved weekday map (Anterior all week) still picks the Day');
             await openSettings(page);
             eq(await toggle(page), null, 'and has no Day toggle');
             eq(errors, [], 'no console errors');
             await page.close();
         }
 
-        console.log('PASS: Jessi alternates Anterior and Posterior; nobody else changes.');
+        console.log('PASS: Jessi opens on his weekday map\'s Day; nobody else changes.');
     } finally {
         await browser.close();
         await server.stop();
