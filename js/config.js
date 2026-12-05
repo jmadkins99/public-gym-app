@@ -82,3 +82,4 @@
             );
         }
 
+// ci proof for #42: app change without a ?v= bump
