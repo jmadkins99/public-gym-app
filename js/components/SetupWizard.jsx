@@ -177,12 +177,13 @@
                         completedAt: new Date().toISOString()
                     });
 
-                    window.repo.saveScheduleConfig({
+                    const savedScheduleConfig = {
                         version: 2,
                         ...generatedSchedule
-                    });
+                    };
+                    window.repo.saveScheduleConfig(savedScheduleConfig);
 
-                    window.repo.saveExerciseConfig({
+                    const savedExerciseConfig = {
                         version: 2,
                         days: exercisesByDay,
                         categories: Array.from(allCategories),
@@ -199,12 +200,13 @@
                         // migrateJessiSplit reach his program on a later bump.
                         ...(preset.splitRevision !== undefined
                             ? { splitRevision: preset.splitRevision } : {})
-                    });
+                    };
+                    window.repo.saveExerciseConfig(savedExerciseConfig);
 
                     // Wait for animation to complete, then hide and load app
                     setTimeout(() => {
                         setShowWelcomeAnimation(false);
-                        onComplete();
+                        onComplete({ schedule: savedScheduleConfig, exerciseConfig: savedExerciseConfig });
                     }, 6000);
                 } else {
                     setStep(2); // Go to schedule step
@@ -290,18 +292,20 @@
                     completedAt: new Date().toISOString()
                 });
 
-                window.repo.saveScheduleConfig({
-                    version: 2,
-                    ...schedule
-                });
+                const savedScheduleConfig = { version: 2, ...schedule };
+                window.repo.saveScheduleConfig(savedScheduleConfig);
 
-                window.repo.saveExerciseConfig({
+                const savedExerciseConfig = {
                     version: 2,
                     days: exercisesByDay,
                     categories: Array.from(allCategories)
-                });
+                };
+                window.repo.saveExerciseConfig(savedExerciseConfig);
 
-                onComplete();
+                // Hand the app what was just built: a full device refuses
+                // the localStorage write, and rereading it would leave the
+                // deck empty or stale.
+                onComplete({ schedule: savedScheduleConfig, exerciseConfig: savedExerciseConfig });
             };
 
             const presetTemplate = isCoachMode && coachIdentifier ? getPresetTemplate(coachIdentifier) : null;

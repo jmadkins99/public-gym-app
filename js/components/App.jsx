@@ -394,18 +394,13 @@
                 // wizard; its saves sync through the repo. Any loaded workouts
                 // go into History now, so the client sees them once the wizard
                 // finishes and the first save afterwards doesn't delete them.
+                if (savedHistory) {
+                    setWorkoutHistory(savedHistory);
+                }
                 if (repo.mode !== 'local' && !savedSetup) {
-                    if (savedHistory) {
-                        setWorkoutHistory(savedHistory);
-                    }
                     setShowWizard(true);
                     setHydrated(true);
                     return;
-                }
-
-                // Load workout history
-                if (savedHistory) {
-                    setWorkoutHistory(savedHistory);
                 }
 
                 // Load workout schedule
@@ -1446,16 +1441,14 @@
                 <div className="app">
                     {showWizard && (
                         <SetupWizard
-                            onComplete={() => {
-                                // Load data directly instead of reloading page for instant transition
-                                const savedSchedule = storage.getItem('gymScheduleConfig');
-                                if (savedSchedule) {
-                                    setSchedule(JSON.parse(savedSchedule));
+                            onComplete={({ schedule: builtSchedule, exerciseConfig: config }) => {
+                                // Use what the wizard just built, not a reread
+                                // of storage: a full device refuses that write.
+                                if (builtSchedule) {
+                                    setSchedule(builtSchedule);
                                 }
 
-                                const savedExercises = storage.getItem('gymExerciseConfig');
-                                if (savedExercises) {
-                                    const config = JSON.parse(savedExercises);
+                                if (config) {
                                     setIsJessi(isJessiConfig(config));
                                     if (config.version === 2 && config.days) {
                                         const sortedDays = {};

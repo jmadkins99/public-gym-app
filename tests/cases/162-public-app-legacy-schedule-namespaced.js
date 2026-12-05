@@ -7,6 +7,8 @@
 //     bare one, not the default Mon/Wed/Fri/Sat
 //   - a bare and a namespaced schedule: the namespaced one is left untouched
 //
+// Whole-schedule comparison: dropping a schedule flag fails it as well.
+//
 // To verify this is real: drop 'gymScheduleConfig' from keysToMigrate in
 // js/migrations.js: the first case reads the default schedule. Or make the
 // copy ignore an existing namespaced value: the second case sees it replaced.
@@ -50,12 +52,14 @@ const HISTORY = [workoutEntry({
             }, NS, HISTORY, BARE, withNamespaced ? NAMESPACED : null);
             await page.reload({ waitUntil: 'networkidle0' });
             await waitForApp(page);
-            const days = await page.evaluate((ns) => {
+            const saved = await page.evaluate((ns) => {
                 const raw = localStorage.getItem(ns + 'gymScheduleConfig');
-                return raw && JSON.parse(raw).workoutDays.map(w => [w.dayOfWeek, w.workoutDayNumber]);
+                return raw && JSON.parse(raw);
             }, NS);
             const expected = withNamespaced ? NAMESPACED : BARE;
-            eq(days, expected.workoutDays.map(w => [w.dayOfWeek, w.workoutDayNumber]),
+            // The whole schedule, so a dropped flag (scheduleIsExplicit)
+            // fails too, not only a changed day.
+            eq(saved, expected,
                 withNamespaced ? 'a namespaced schedule is left untouched' : 'the bare schedule is copied into the namespace');
             eq(errors, [], 'no console errors');
             await page.close();

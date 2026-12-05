@@ -199,17 +199,13 @@
             getItem: (key) => localStorage.getItem(APP_NAMESPACE + key),
             // The one guard for every device write. A full device (or storage
             // the browser refuses) throws on write; that must never stop the
-            // app loading or saving in memory. A refused write logs a warning
-            // and returns false (true when it landed), and the data is simply
-            // written again by a later save or load. Callers that care
-            // whether it landed read the return value.
+            // app loading or saving in memory. A refused write logs a warning,
+            // and the data is simply written again by a later save or load.
             setItem: (key, value) => {
                 try {
                     localStorage.setItem(APP_NAMESPACE + key, value);
-                    return true;
                 } catch (e) {
                     console.warn('[storage] Write of "' + key + '" failed, will retry on a later save or load:', e);
-                    return false;
                 }
             },
             removeItem: (key) => localStorage.removeItem(APP_NAMESPACE + key),

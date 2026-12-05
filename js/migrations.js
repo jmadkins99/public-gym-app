@@ -1,5 +1,10 @@
-        // Migrate existing data to namespaced keys (one-time migration for existing users)
+        // Migrate existing data to namespaced keys. Runs once per namespace:
+        // the marker below stops a later load copying bare keys back in after
+        // Settings -> Reset. The bare keys stay, since the origin is shared
+        // with gym-tracker. A device that migrated before the marker existed
+        // runs it once more, then gains the marker.
         function migrateToNamespacedStorage() {
+            if (storage.getItem('namespaceMigrated')) return;
             const keysToMigrate = ['gymWorkoutHistory', 'gymExerciseConfig', 'gymScheduleConfig', 'lastBackupReminder'];
 
             keysToMigrate.forEach(key => {
@@ -16,6 +21,7 @@
                     // localStorage.removeItem(key);
                 }
             });
+            storage.setItem('namespaceMigrated', 'true');
         }
 
         // ============================================================================
@@ -108,6 +114,6 @@
                 totalWorkoutDays: 2
             };
 
-            storage.setItem(JSON.stringify(defaultSchedule));
+            storage.setItem('gymScheduleConfig', JSON.stringify(defaultSchedule));
         }
 
