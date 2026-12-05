@@ -7,6 +7,7 @@
             if (storage.getItem('namespaceMigrated')) return;
             const keysToMigrate = ['gymWorkoutHistory', 'gymExerciseConfig', 'gymScheduleConfig', 'lastBackupReminder'];
 
+            let allLanded = true;
             keysToMigrate.forEach(key => {
                 // Check if data exists in the old location (without namespace)
                 const oldData = localStorage.getItem(key);
@@ -16,12 +17,17 @@
                 // Only migrate if old data exists and new location is empty
                 if (oldData && !newData) {
                     storage.setItem(key, oldData);
+                    // A refused write (full device) leaves the key empty, so
+                    // read it back rather than trust the write.
+                    if (storage.getItem(key) !== oldData) allLanded = false;
                     // Optionally remove the old data to clean up
                     // Commenting this out to be safe - users can manually clear old data later
                     // localStorage.removeItem(key);
                 }
             });
-            storage.setItem('namespaceMigrated', 'true');
+            // Marked only when every needed copy landed, so a refused one is
+            // tried again on the next load.
+            if (allLanded) storage.setItem('namespaceMigrated', 'true');
         }
 
         // ============================================================================
