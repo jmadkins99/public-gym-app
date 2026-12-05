@@ -3,11 +3,17 @@
 
 // JSON with every object's keys sorted, so two objects with the same fields
 // in a different order compare equal, at any depth. Arrays keep their order.
+// Every other value follows JSON.stringify's rules: toJSON is honoured, an
+// undefined or function in an array is null, and in an object it is dropped.
 function canonical(v) {
-    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+    if (v && typeof v.toJSON === 'function') v = v.toJSON();
+    if (Array.isArray(v)) {
+        return '[' + v.map(x => (canonical(x) === undefined ? 'null' : canonical(x))).join(',') + ']';
+    }
     if (v && typeof v === 'object') {
-        return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
-            .map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+        return '{' + Object.keys(v).sort()
+            .map(k => [k, canonical(v[k])]).filter(([, c]) => c !== undefined)
+            .map(([k, c]) => JSON.stringify(k) + ':' + c).join(',') + '}';
     }
     return JSON.stringify(v);
 }
