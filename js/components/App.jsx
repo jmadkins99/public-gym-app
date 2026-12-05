@@ -374,14 +374,6 @@
                 }
 
                 return repo.loadAll().then(({ workoutHistory: savedHistory, exerciseConfig: savedConfig, scheduleConfig: savedSchedule, setupCompleted: savedSetup }) => {
-                // Cloud mode, nothing set up yet (brand-new client on a fresh
-                // device): run the wizard; its saves sync through the repo.
-                if (repo.mode !== 'local' && !savedSetup) {
-                    setShowWizard(true);
-                    setHydrated(true);
-                    return;
-                }
-
                 // Rows the retired migrateWorkoutHistory reshaped get their
                 // `day` and flat fields back. Saved only when a row changed,
                 // so a client with no such rows sees no write at all. A failed
@@ -395,6 +387,20 @@
                     } catch (e) {
                         console.warn('[history repair] save failed, will retry next load:', e);
                     }
+                }
+
+                // Cloud mode, nothing set up yet (a brand-new client on a fresh
+                // device, or cloud workouts with no setup marker): run the
+                // wizard; its saves sync through the repo. Any loaded workouts
+                // go into History now, so the client sees them once the wizard
+                // finishes and the first save afterwards doesn't delete them.
+                if (repo.mode !== 'local' && !savedSetup) {
+                    if (savedHistory) {
+                        setWorkoutHistory(savedHistory);
+                    }
+                    setShowWizard(true);
+                    setHydrated(true);
+                    return;
                 }
 
                 // Load workout history
