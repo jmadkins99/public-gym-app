@@ -12,32 +12,37 @@
 // renumber it and try to save the result; that save fails.
 //
 //   1. The workout screen appears (the load finishes) with no page errors.
-//   2. The History tab shows the seeded sessions.
+//   2. The History tab shows every seeded session (each has its own weight,
+//      so a hidden older one is noticed), and nothing more.
 //   3. Writes really were attempted and refused (throws were counted), a
 //      warning was logged, and the stored history is untouched.
 //
 // To verify this is real: take the guard out of `storage.setItem` in
 // js/utils.js. The load then dies on the first refused write (the case times
-// out at waitForApp or reports a page error).
+// out at waitForApp or reports a page error). Make the week renumbering in
+// App.jsx keep only the newest session (`workoutHistory.slice(-1).map(` for
+// `workoutHistory.map(` where `migratedHistory` is built): the load still
+// works and the newest session still shows, so only 2 goes red.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, DEFAULT_NS } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
+const { bottomNav, readHistorySessions } = require('../lib/deck');
 
 const monday = new Date();
 monday.setHours(12, 0, 0, 0);
 monday.setDate(monday.getDate() + (monday.getDay() === 0 ? -6 : 1 - monday.getDay()));
 const at = (dayOffset) => new Date(monday.getTime() + dayOffset * 86400000).toISOString();
 
+const WEIGHTS = ['90', '100'];
 const session = (date, weight) => ({
     date, day: 1, week: 1, submitted: true, plateauBusters: [],
     exercises: [{ id: 'ex-a', name: 'Chest Press', category: 'Push', type: 'standard',
         weight, reps: '8', minReps: 5, maxReps: 8 }],
 });
-const HISTORY = [session(at(-14), '90'), session(at(0), '100')];
+const HISTORY = [session(at(-14), WEIGHTS[0]), session(at(0), WEIGHTS[1])];
 const CONFIG = {
     version: 2,
     categories: ['Push'],
@@ -89,8 +94,11 @@ const SCHEDULE = {
 
         await bottomNav(page, 'History');
         await page.waitForSelector('.history-card', { timeout: 8000 });
-        const text = await page.evaluate((sel) => document.querySelector(sel).textContent, HISTORY_ACTIVE);
-        ok(/Chest Press/.test(text), `the History tab shows the seeded session (got "${text}")`);
+        // Every seeded session shows, on its own date's card.
+        const shown = await readHistorySessions(page, (item) => item.textContent);
+        eq(shown.length, HISTORY.length, `History shows exactly the ${HISTORY.length} seeded sessions (got ${JSON.stringify(shown)})`);
+        WEIGHTS.forEach((weight) => ok(shown.some((t) => t.includes(weight + 'lbs')),
+            `the History tab shows the session lifted at ${weight} lbs (got ${JSON.stringify(shown)})`));
 
         const throws = await page.evaluate(() => window.__quotaThrows);
         ok(throws > 0, 'the full device refused at least one write during load');
