@@ -18,7 +18,8 @@
 //      Tuesday one still uploads.
 //   3. Day 1 and Day 2 on one calendar day both upload.
 //   4. A cloud Day 1 on that day blocks only the local Day 1; Day 2 uploads.
-//   5. Two local Day 1 sessions on one calendar day: the submitted one wins.
+//   5. Two pairs of local Day 1 sessions on one calendar day: the submitted
+//      one wins whether it comes first and earlier or last and later.
 //      An old row with no day, no submitted flag and no entryId still imports.
 //   6. Older row shapes: two rows from the oldest history migration (Day in
 //      `workoutDayNumber`) on one date both upload, two rows with unparseable
@@ -32,11 +33,14 @@
 // in migrateLocalToFirestore (storageRepo.js) and runs 1 and 2 fail; drop the
 // Day from its key and runs 3 and 4 fail; drop the workoutDayNumber fallback,
 // the raw-date fallback or the cloudIds check and run 6 fails; write every
-// upload to the first one's doc id and run 1 fails.
+// upload to the first one's doc id and run 1 fails. In the pick loop of
+// migrateLocalToFirestore, keeping the first row, the last row, the oldest row
+// or the newest row for a calendar day and Day each fail run 5 (one of its two
+// pairs), so only preferring the submitted session passes.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
-const { eq } = require('../lib/assert');
+const { eq, canonical } = require('../lib/assert');
 const { setNow, localDate, daysAgo } = require('../lib/clock');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
@@ -84,17 +88,6 @@ const session = (date, { day = 1, submitted = true, weight = '160' } = {}) => wo
     date: new Date(date).toISOString(), day, submitted,
     exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight, reps: '6' }],
 });
-
-// JSON with every object's keys sorted, so two workouts with the same fields
-// in a different order compare equal. Arrays keep their order.
-const canonical = (v) => {
-    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
-    if (v && typeof v === 'object') {
-        return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
-            .map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
-    }
-    return JSON.stringify(v);
-};
 
 // A workout's contents without its entryId, which the import adds to a row
 // that lacks one.
@@ -179,17 +172,25 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
         eq(cloudDay1.map(keyOf), [DAY_TUE + ' Day 2'],
             'a cloud Day 1 blocks the local Day 1 and not Day 2');
 
-        // 5. Duplicates on one day and Day: the submitted one wins; old rows import.
+        // 5. Duplicates on one day and Day: the submitted one wins, in both
+        // orders. On Tuesday it comes first and is the earlier one; on Monday
+        // it comes last and is the later one. So keeping the first, last,
+        // oldest or newest row fails one of the two pairs. Old rows import.
         const old = { date: daysAgo(NOW, 4),
             exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight: '150', reps: '5' }] };
-        const submitted = session(TUE_19, { weight: '175' });
+        const tueSubmitted = session(TUE_09, { weight: '180' });
+        const tueDraft = session(TUE_19, { submitted: false, weight: '165' });
+        const monDraft = session(MON_10, { submitted: false, weight: '170' });
+        const monSubmitted = session(MON_18, { weight: '175' });
         const duplicates = await runImport(page, 'run 5', {
-            local: [session(TUE_09, { submitted: false, weight: '170' }), submitted, old],
-            expectedUploads: [submitted, old],
+            local: [tueSubmitted, tueDraft, monDraft, monSubmitted, old],
+            expectedUploads: [tueSubmitted, monSubmitted, old],
         });
-        eq(duplicates.length, 2, 'one session per calendar day and Day uploads');
-        eq(duplicates.find(w => localDate(w.date) === DAY_TUE).exercises[0].weight, '175',
-            'the submitted session wins the duplicate day');
+        eq(duplicates.length, 3, 'one session per calendar day and Day uploads');
+        eq(duplicates.find(w => localDate(w.date) === DAY_TUE).exercises[0].weight, '180',
+            'the submitted session wins when it comes first and is the earlier one');
+        eq(duplicates.find(w => localDate(w.date) === DAY_MON).exercises[0].weight, '175',
+            'the submitted session wins when it comes last and is the later one');
         const oldUp = duplicates.find(w => localDate(w.date) === DAY_OLD);
         eq(oldUp.exercises[0].weight, '150', 'an old row without newer fields still imports');
         eq(typeof oldUp.entryId, 'string', 'the old row gets an entryId on import');

@@ -91,6 +91,10 @@
             const [workoutDays, setWorkoutDays] = useState({}); // { 1: { name: 'Push', exercises: [...] }, 2: { ... } }
             const [isCoachMode, setIsCoachMode] = useState(false);
             const [coachIdentifier, setCoachIdentifier] = useState(null);
+
+            // Hand the app what was just built, not what storage holds: a full
+            // device refuses the write, and a reread would be empty or stale.
+            const handOff = (schedule, exerciseConfig) => onComplete({ schedule, exerciseConfig });
             const [showWelcomeAnimation, setShowWelcomeAnimation] = useState(false);
             const [clientName, setClientName] = useState('');
 
@@ -177,12 +181,13 @@
                         completedAt: new Date().toISOString()
                     });
 
-                    window.repo.saveScheduleConfig({
+                    const builtSchedule = {
                         version: 2,
                         ...generatedSchedule
-                    });
+                    };
+                    window.repo.saveScheduleConfig(builtSchedule);
 
-                    window.repo.saveExerciseConfig({
+                    const builtExerciseConfig = {
                         version: 2,
                         days: exercisesByDay,
                         categories: Array.from(allCategories),
@@ -199,12 +204,13 @@
                         // migrateJessiSplit reach his program on a later bump.
                         ...(preset.splitRevision !== undefined
                             ? { splitRevision: preset.splitRevision } : {})
-                    });
+                    };
+                    window.repo.saveExerciseConfig(builtExerciseConfig);
 
                     // Wait for animation to complete, then hide and load app
                     setTimeout(() => {
                         setShowWelcomeAnimation(false);
-                        onComplete();
+                        handOff(builtSchedule, builtExerciseConfig);
                     }, 6000);
                 } else {
                     setStep(2); // Go to schedule step
@@ -290,18 +296,17 @@
                     completedAt: new Date().toISOString()
                 });
 
-                window.repo.saveScheduleConfig({
-                    version: 2,
-                    ...schedule
-                });
+                const builtSchedule = { version: 2, ...schedule };
+                window.repo.saveScheduleConfig(builtSchedule);
 
-                window.repo.saveExerciseConfig({
+                const builtExerciseConfig = {
                     version: 2,
                     days: exercisesByDay,
                     categories: Array.from(allCategories)
-                });
+                };
+                window.repo.saveExerciseConfig(builtExerciseConfig);
 
-                onComplete();
+                handOff(builtSchedule, builtExerciseConfig);
             };
 
             const presetTemplate = isCoachMode && coachIdentifier ? getPresetTemplate(coachIdentifier) : null;
