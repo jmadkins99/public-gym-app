@@ -14,12 +14,15 @@
 //
 // To verify this test is real: drop the isJessi gate around the card's
 // cable-stack config, or put the `submitted: true` map back on every open
-// session; the matching assertions below then fail.
+// session; the matching assertions below then fail. Read the weekday with
+// getUTCDay() in getJessiDefaultDay and the 18:00 check fails; put the old
+// alternation back ahead of the map and the two history checks fail.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { readDeckCard, selectDeckDay } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
+const { setNow } = require('../lib/clock');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
@@ -188,12 +191,12 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         eq(s.weight, '37.5', 'below the cap the decrement still applies behind an NA row');
 
         // --- His weekday map decides, on the local date ----------------------
-        // A page of its own in Phoenix (UTC-7), so 18:00 local on a Monday is
-        // already Tuesday in UTC.
+        // A page of its own, pinned to Phoenix (UTC-7) by setNow, so 18:00
+        // local on a Monday is already Tuesday in UTC.
         {
             const tz = await browser.newPage();
             const tzErrors = attachConsole(tz);
-            await tz.emulateTimezone('America/Phoenix');
+            await setNow(tz, '2026-11-23T12:00:00-07:00');
             await tz.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
             const days = await tz.evaluate(() => {
                 const roster = { 1: [{ id: 'a' }], 2: [{ id: 'p' }] };
@@ -205,10 +208,12 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
                 return {
                     week,
                     mondayEveningUtcTuesday: getJessiDefaultDay([], roster, at('2026-11-23T18:00:00-07:00')),
-                    // Anterior yesterday (Monday) and a skipped Wednesday must
-                    // not shift Thursday: the map, not his history, decides.
-                    afterAnterior: getJessiDefaultDay([row('2026-11-25T12:00:00-07:00', 1, 'a')], roster,
-                        at('2026-11-26T12:00:00-07:00')),
+                    // The map, not his history, decides: an Anterior Sunday
+                    // still leaves Monday on Anterior, and a Posterior Tuesday
+                    // with Wednesday skipped still leaves Thursday on
+                    // Posterior. The old alternation said the reverse of both.
+                    afterAnterior: getJessiDefaultDay([row('2026-11-29T12:00:00-07:00', 1, 'a')], roster,
+                        at('2026-11-30T12:00:00-07:00')),
                     afterSkip: getJessiDefaultDay([row('2026-11-24T12:00:00-07:00', 2, 'p')], roster,
                         at('2026-11-26T12:00:00-07:00')),
                 };
@@ -216,7 +221,7 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
             eq(days.week, [1, 2, 1, 2, 1, 2, 1],
                 'Mon-Sun open on Anterior, Posterior, Anterior, Posterior, Anterior, Posterior, Anterior');
             eq(days.mondayEveningUtcTuesday, 1, 'Monday 18:00 local (Tuesday in UTC) is still Monday, so Anterior');
-            eq(days.afterAnterior, 2, 'Thursday after an Anterior Wednesday is Posterior, as the map says');
+            eq(days.afterAnterior, 1, 'Monday after an Anterior Sunday is Anterior, as the map says');
             eq(days.afterSkip, 2, 'a skipped Wednesday does not shift Thursday off Posterior');
             eq(tzErrors, [], 'no console errors on the Phoenix page');
             await tz.close();
