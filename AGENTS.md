@@ -85,9 +85,10 @@ plainly and fix forward on a new branch.
 - Static site: React + Babel standalone from a CDN, no build step, split into
   `js/` modules loaded by `index.html`, so editing a file and reloading is
   the whole dev cycle.
-- Every local URL in `index.html` carries the same `?v=` integer: bump them
-  all in the same branch whenever an app file ships, or clients keep a cached
-  copy.
+- Every local URL in `index.html` carries the same `?v=` integer, raised
+  above `main`'s whenever an app file ships so clients drop their cached
+  copy (case 165 and the `?v= bump` CI job check this; see
+  `tests/README.md`).
 - Phones render the app at 0.75 scale, so a 44px tap target is 59 CSS px.
 - Babel standalone in the browser silently ignores an object-rest
   destructure (`const { a, ...rest } = obj`), so copy and `delete` instead
