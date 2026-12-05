@@ -22,6 +22,9 @@
 //      and nothing else. (Edit Workout has no delete-session control; every
 //      history removal reaches the cloud through this same save.)
 //
+// Each call is compared by its full path (publicUsers/u/workouts/<id>), so a
+// delete of the same id in another collection does not pass for the workout's.
+//
 // To verify this test is real: in createFirestoreRepo's saveHistory, drop the
 // `shownIds` check on the delete and run 1 fails.
 
@@ -64,12 +67,13 @@ const REPO_PROBE = async ({ cloud, device, failDeviceCopy, saves }) => {
         repo.saveHistory(history.map(w => ({ ...w })));
         return fake.calls.slice(before)
             .filter(c => c.op === 'set' || c.op === 'delete')
-            .map(c => c.op + ' ' + c.path.split('/').pop())
+            .map(c => c.op + ' ' + c.path)
             .sort();
     });
     return { shown: (loaded.workoutHistory || []).map(w => w.entryId), perSave };
 };
 
+const W = 'publicUsers/u/workouts/';
 const session = (id, date) => ({
     ...workoutEntry({ date, day: 1,
         exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight: '160', reps: '6' }] }),
@@ -97,11 +101,11 @@ const D = session('w-d', '2026-11-26T16:00:00.000Z');
             saves: [[A, D], [D], []],
         });
         eq(fallback.shown, ['w-a'], 'the failed device copy falls back to the old device history');
-        eq(fallback.perSave[0], ['set w-d'],
+        eq(fallback.perSave[0], ['set ' + W + 'w-d'],
             'the first save after the fallback uploads D and deletes no cloud workout');
-        eq(fallback.perSave[1], ['delete w-a'],
+        eq(fallback.perSave[1], ['delete ' + W + 'w-a'],
             'a session the fallback load showed is still deleted when a save leaves it out');
-        eq(fallback.perSave[2], ['delete w-d'],
+        eq(fallback.perSave[2], ['delete ' + W + 'w-d'],
             'a session saved after the fallback is still deleted when a save leaves it out');
 
         // 3. A normal load: removing a session still deletes it from the cloud.
@@ -110,7 +114,7 @@ const D = session('w-d', '2026-11-26T16:00:00.000Z');
             saves: [[A, C]],
         });
         eq(normal.shown.slice().sort(), ['w-a', 'w-b', 'w-c'], 'a normal load shows every cloud session');
-        eq(normal.perSave[0], ['delete w-b'],
+        eq(normal.perSave[0], ['delete ' + W + 'w-b'],
             'after a normal load, a save without B deletes B from the cloud and nothing else');
 
         eq(errors, [], 'no console errors');

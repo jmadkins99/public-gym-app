@@ -114,6 +114,22 @@ PR until that run is green on a branch that is up to date with `main`. That
 is the gate; there is no pre-push hook. The merge push to `main` skips the
 shards (it is exactly the tested code) and deploys Pages.
 
+### The `?v=` cache-bust checks
+
+Every local URL in `index.html` carries the same `?v=` integer, and a branch
+that ships an app file raises it, or clients keep a cached copy. Two checks
+enforce that:
+
+- **Case 165** (a unit case) fails when the local `?v=` values in
+  `index.html` are not all the same integer, and names the values it found.
+- **The `?v= bump` job in CI** runs `node tests/tools/check-cache-bust.js
+  origin/main HEAD` and fails when the branch changes a file under `js/` or
+  `css/`, or `index.html`, but `index.html`'s `?v=` is not higher than
+  `main`'s. A branch that changes only tests or docs passes with no bump. The
+  `test` check needs this job, and it is skipped on the merge push to `main`
+  like the shards (`deploy` still runs). Run the tool locally with any two
+  refs, e.g. `node tests/tools/check-cache-bust.js main HEAD`.
+
 ## What each test covers
 
 Every case file opens with a `// What this test covers` header explaining its
