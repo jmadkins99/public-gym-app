@@ -23,10 +23,14 @@ const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { readDeckNames } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
+const { setNow } = require('../lib/clock');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 
 const NS = 'gym-local:';
+// His Day comes from his weekday map (Monday: Anterior), so the page clock is
+// pinned to a Monday.
+const MONDAY = '2026-11-23T12:00:00-07:00';
 
 const ANTERIOR = ['Chest Flies', 'Low to High Flies', 'High to Low Flies', 'Chest Press',
     'Tricep Extensions', 'Lateral Raises', 'Overhead Tricep Extensions', 'Lu Raises', 'JM Press',
@@ -59,12 +63,8 @@ const schedule = () => ({
         .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
 });
 
-const at = (daysBack, hour) => {
-    const d = new Date();
-    d.setDate(d.getDate() - daysBack);
-    d.setHours(hour, 0, 0, 0);
-    return d.toISOString();
-};
+// An ISO time `daysBack` days before MONDAY at `hour` (Phoenix, no DST).
+const at = (daysBack, hour) => new Date(Date.parse(MONDAY) - daysBack * 864e5 + (hour - 12) * 36e5).toISOString();
 const rows = (w) => OLD.slice(0, 3).map(([id, name]) => ({ id, name, weight: w, reps: '7' }));
 
 const readState = (page) => page.evaluate((ns) => {
@@ -83,6 +83,7 @@ const readState = (page) => page.evaluate((ns) => {
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, MONDAY);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
         const lastWeek = workoutEntry({ date: at(7, 9), day: 1, exercises: rows('30') });
@@ -106,7 +107,7 @@ const readState = (page) => page.evaluate((ns) => {
         eq(s.history.map(w => w.submitted), [true, true], "today's open Full Body session is closed");
         eq(s.history[0].exercises, lastWeek.exercises, 'the old rows are untouched');
         eq(s.history[1].exercises, today.exercises, "and so are today's");
-        eq((await readDeckNames(page)).slice(0, 4), ANTERIOR.slice(0, 4), 'the deck opens on Anterior');
+        eq((await readDeckNames(page)).slice(0, 4), ANTERIOR.slice(0, 4), 'the deck opens on Anterior, Monday\'s Day');
 
         // A second load changes nothing.
         await page.reload({ waitUntil: 'networkidle0' });

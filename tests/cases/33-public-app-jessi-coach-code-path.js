@@ -22,11 +22,15 @@
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
+const { setNow } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 const { readDeckNames } = require('../lib/deck');
 
 const NS = 'gym-local:';
+// His Day comes from his weekday map (Monday: Anterior), so the page clock is
+// pinned to a Monday.
+const MONDAY = '2026-11-23T12:00:00-07:00';
 const JESSI_CODE = 'D1O9O9M2';
 
 const ANTERIOR = ['Chest Flies', 'Low to High Flies', 'High to Low Flies', 'Chest Press',
@@ -57,6 +61,7 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, MONDAY);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await page.evaluate(() => localStorage.clear());
         await page.reload({ waitUntil: 'networkidle0' });
@@ -125,7 +130,7 @@ const program = (cfg) => Object.keys(cfg.days).map(k => cfg.days[k].map(e => ({
         const pills = await page.evaluate(() =>
             Array.from(document.querySelectorAll('.day-pill')).map(p => p.textContent.trim()));
         eq(pills, [], 'his deck has no day pills');
-        eq(await readDeckNames(page), ANTERIOR, 'a fresh install opens Anterior, in order');
+        eq(await readDeckNames(page), ANTERIOR, 'a fresh install opens on Monday\'s Anterior, in order');
 
         // --- Drift guard: rewind the stamp, let the migration rebuild it -----------
         const before = program(cfg);

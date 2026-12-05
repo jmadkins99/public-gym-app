@@ -5,8 +5,7 @@
 //      a roster of three with one switched off reads "1 / 2", not "1 / 3".
 //   2. The Day he picked in Settings (today only, this device only) is
 //      dropped by an Import, and the Day shown afterwards is the live one
-//      (here the alternation: Anterior after a Posterior session), not the
-//      picked one.
+//      (here his weekday map: Anterior on a Wednesday), not the picked one.
 //   3. getSessionRows: a stored session whose only unlogged rows are
 //      placeholders for an exercise no longer on the day still takes today's
 //      roster (so a switched-off movement does not show as NA and a current
@@ -40,8 +39,10 @@ const { setNow } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
 
 const NS = 'gym-local:';
-const NOW = '2026-11-24T12:00:00-07:00';
-const YESTERDAY = '2026-11-23T16:00:00.000Z';
+// A Wednesday, so his weekday map (JESSI_SPLIT_SCHEDULE) opens Anterior; the
+// saved map below (Posterior all week) must not decide his Day.
+const NOW = '2026-11-25T12:00:00-07:00';
+const YESTERDAY = '2026-11-24T16:00:00.000Z';
 const ROSTER = { 1: ['a1', 'a2', 'a3'], 2: ['p1', 'p2', 'p3'] };
 
 function schedule() {
@@ -146,7 +147,7 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
                 const a = document.querySelector('.settings-day .day-pill.active');
                 return a ? a.getAttribute('data-jessi-day') : null;
             });
-            eq(await shownDay(), '1', '2: before the pick, the alternation shows Anterior');
+            eq(await shownDay(), '1', '2: before the pick, the weekday map shows Anterior');
             await page.evaluate(() => document.querySelector('[data-jessi-day="2"]').click());
             await waitFor(page, 'the pick to be stored', (ns) => !!localStorage.getItem(ns + 'dayPick'), NS);
             eq(await shownDay(), '2', '2: the pick moves him to Posterior');

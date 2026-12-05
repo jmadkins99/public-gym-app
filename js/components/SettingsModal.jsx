@@ -93,7 +93,7 @@
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-title">Settings</div>
 
-                        {/* Jessi's Day: his two Days alternate on their own, so
+                        {/* Jessi's Day: his weekday map picks it on its own, so
                             this is only an override, good until midnight, and
                             frozen once something is logged today. */}
                         {isJessi && (

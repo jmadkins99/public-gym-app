@@ -3,8 +3,9 @@
 // Jessi's weekday map, and the rule for when a revision may rewrite it.
 //
 // Since revision 20 (Nov 2026) his program is two days again, Anterior and
-// Posterior, and his Day comes from the alternation, not from the weekday map.
-// The map only has to fit two days so nothing that reads it breaks.
+// Posterior. His Day comes from the JESSI_SPLIT_SCHEDULE constant (ticket #60),
+// not from this saved map, which only has to fit two days so nothing that
+// reads it breaks.
 // migrateJessiSplit rewrites the schedule only when it no longer fits the
 // program (missing, the wrong number of days, or a weekday pointing past the
 // last day). Pinned, through the real app:
@@ -16,8 +17,8 @@
 //   3. A device whose saved map already fits two days (a revision-13 device
 //      with its old Anterior/Posterior map) keeps that map exactly, while its
 //      program still becomes the new two days from a clean slate.
-//   4. Whatever the map says, his first Day is Anterior and his deck shows no
-//      day pill.
+//   4. On a Monday (clock pinned) his first Day is the constant's Anterior and
+//      his deck shows no day pill.
 //
 // To verify this test is real: make migrateJessiSplit always return a
 // schedule. (2) and (3) fail with the map rewritten.
@@ -26,10 +27,12 @@ const { start } = require('../lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { readDeckNames } = require('../lib/deck');
+const { setNow } = require('../lib/clock');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 
 const NS = 'gym-local:';
+const MONDAY = '2026-11-23T12:00:00-07:00';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const FULL_BODY_MAP = DAYS.map(d => [d, 1]);
@@ -100,6 +103,7 @@ async function seedAndLoad(page, config, schedule) {
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, MONDAY);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
         // --- 1. The one-day map is replaced by a two-day one --------------------
@@ -112,11 +116,11 @@ async function seedAndLoad(page, config, schedule) {
         ok(saved.schedule.every(([, n]) => n === 1 || n === 2), 'none points past day 2');
         eq([saved.total, saved.explicit], [2, true], 'two days, explicit');
 
-        // --- 4. Whatever the map says, Anterior first, no pills -----------------
+        // --- 4. Monday: the constant's Anterior first, no pills ---------------
         const pills = await page.evaluate(() =>
             Array.from(document.querySelectorAll('.day-pill')).map(p => p.textContent.trim()));
         eq(pills, [], 'his deck has no day pill');
-        eq((await readDeckNames(page)).slice(0, 4), ANTERIOR_FIRST, 'his first Day is Anterior');
+        eq((await readDeckNames(page)).slice(0, 4), ANTERIOR_FIRST, 'on a Monday his first Day is Anterior');
 
         // --- 2. His own change afterwards sticks ---------------------------------
         await page.evaluate((ns) => {

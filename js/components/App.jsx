@@ -23,7 +23,7 @@
             const [currentView, setCurrentView] = useState('workout');
             const [currentDay, setCurrentDay] = useState(1);
             // Whether the saved config carries Jessi's mark (isJessiConfig).
-            // His Day alternates by his own sessions, his deck has no day
+            // His Day follows his weekday map constant, his deck has no day
             // pills and Settings has a Day toggle; everyone else is untouched.
             const [isJessi, setIsJessi] = useState(false);
             // The Day a just-submitted session was on, for the Day Breakdown,
@@ -37,10 +37,10 @@
             // Gold toast for a PR log, matching the card's celebration.
             const [successIsPR, setSuccessIsPR] = useState(false);
             const [exercisesByDay, setExercisesByDay] = useState({});
-            // His Days alternate only once his program really has two of them
+            // His Day logic applies only once his program really has two Days
             // (Anterior and Posterior). Until the program switch his saved
-            // config is still the one-day Full Body, which has nothing to
-            // alternate between and keeps its weekday-map behavior.
+            // config is still the one-day Full Body, which has only one Day
+            // and keeps the saved weekday-map behavior.
             const jessiAlt = isJessi
                 && (exercisesByDay[1] || []).length > 0 && (exercisesByDay[2] || []).length > 0;
             const [schedule, setSchedule] = useState(null);
@@ -81,8 +81,7 @@
 
             // Jessi's Day for a load or a new date: the Day of today's open
             // session, else a Day he picked in Settings earlier today on this
-            // device, else the opposite of his latest Anterior/Posterior
-            // session (Anterior with none, or after Full Body).
+            // device, else his weekday map's Day for today (local date).
             const jessiPickDay = (history) => {
                 const locked = getJessiLockedDay(history, exercisesByDay);
                 if (locked) return locked;
@@ -558,9 +557,9 @@
                         restoredDay.current = null;
                         return;
                     }
-                    // Jessi's Day comes from his own sessions (open session,
-                    // then a pick made today, then the alternation), never from
-                    // the weekday map, which only has to fit two days.
+                    // Jessi's Day: his open session, then a pick made today,
+                    // then the JESSI_SPLIT_SCHEDULE constant, never his saved
+                    // weekday map, which only has to fit two days.
                     const chosen = jessiAlt ? jessiPickDay(workoutHistory)
                         : todayEntry
                         ? todayEntry.workoutDayNumber
@@ -1250,10 +1249,10 @@
                 clearStartTimes();
 
                 if (jessiAlt) {
-                    // The session is closed, so the lock lifts and he moves to
-                    // the other Day. The Breakdown still reads the Day just
-                    // submitted, and a pick made for it is dropped so a reload
-                    // agrees with the deck.
+                    // The session is closed, so the lock lifts and he lands
+                    // on his weekday map's Day for today. The Breakdown still
+                    // reads the Day just submitted, and a pick made for it is
+                    // dropped so a reload agrees with the deck.
                     setBreakdownDay(todayWorkout.day);
                     todayOnlyStorage.remove('dayPick');
                     setCurrentDay(getJessiDefaultDay(updatedHistory, exercisesByDay));
@@ -1380,7 +1379,7 @@
                         }
 
                         // The hand pick is gone, so choose Jessi's Day again the
-                        // normal way: today's open session, else the alternation.
+                        // normal way: today's open session, else his weekday map.
                         if (nextIsJessi && (nextDays[1] || []).length > 0 && (nextDays[2] || []).length > 0) {
                             setCurrentDay(getJessiLockedDay(nextHistory, nextDays)
                                 || getJessiDefaultDay(nextHistory, nextDays));
