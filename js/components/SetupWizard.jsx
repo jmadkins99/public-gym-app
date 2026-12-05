@@ -91,6 +91,10 @@
             const [workoutDays, setWorkoutDays] = useState({}); // { 1: { name: 'Push', exercises: [...] }, 2: { ... } }
             const [isCoachMode, setIsCoachMode] = useState(false);
             const [coachIdentifier, setCoachIdentifier] = useState(null);
+
+            // Hand the app what was just built, not what storage holds: a full
+            // device refuses the write, and a reread would be empty or stale.
+            const handOff = (schedule, exerciseConfig) => onComplete({ schedule, exerciseConfig });
             const [showWelcomeAnimation, setShowWelcomeAnimation] = useState(false);
             const [clientName, setClientName] = useState('');
 
@@ -177,13 +181,13 @@
                         completedAt: new Date().toISOString()
                     });
 
-                    const savedScheduleConfig = {
+                    const builtSchedule = {
                         version: 2,
                         ...generatedSchedule
                     };
-                    window.repo.saveScheduleConfig(savedScheduleConfig);
+                    window.repo.saveScheduleConfig(builtSchedule);
 
-                    const savedExerciseConfig = {
+                    const builtExerciseConfig = {
                         version: 2,
                         days: exercisesByDay,
                         categories: Array.from(allCategories),
@@ -201,12 +205,12 @@
                         ...(preset.splitRevision !== undefined
                             ? { splitRevision: preset.splitRevision } : {})
                     };
-                    window.repo.saveExerciseConfig(savedExerciseConfig);
+                    window.repo.saveExerciseConfig(builtExerciseConfig);
 
                     // Wait for animation to complete, then hide and load app
                     setTimeout(() => {
                         setShowWelcomeAnimation(false);
-                        onComplete({ schedule: savedScheduleConfig, exerciseConfig: savedExerciseConfig });
+                        handOff(builtSchedule, builtExerciseConfig);
                     }, 6000);
                 } else {
                     setStep(2); // Go to schedule step
@@ -292,20 +296,17 @@
                     completedAt: new Date().toISOString()
                 });
 
-                const savedScheduleConfig = { version: 2, ...schedule };
-                window.repo.saveScheduleConfig(savedScheduleConfig);
+                const builtSchedule = { version: 2, ...schedule };
+                window.repo.saveScheduleConfig(builtSchedule);
 
-                const savedExerciseConfig = {
+                const builtExerciseConfig = {
                     version: 2,
                     days: exercisesByDay,
                     categories: Array.from(allCategories)
                 };
-                window.repo.saveExerciseConfig(savedExerciseConfig);
+                window.repo.saveExerciseConfig(builtExerciseConfig);
 
-                // Hand the app what was just built: a full device refuses
-                // the localStorage write, and rereading it would leave the
-                // deck empty or stale.
-                onComplete({ schedule: savedScheduleConfig, exerciseConfig: savedExerciseConfig });
+                handOff(builtSchedule, builtExerciseConfig);
             };
 
             const presetTemplate = isCoachMode && coachIdentifier ? getPresetTemplate(coachIdentifier) : null;
