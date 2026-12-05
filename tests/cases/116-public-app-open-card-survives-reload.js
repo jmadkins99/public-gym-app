@@ -25,6 +25,11 @@
 //
 // To verify this test is real: delete the restoreOpenCard(...) call in
 // App.jsx's hydration. (1) fails on the day pill.
+//
+// The page clock is pinned to midday (NOW). On the machine's clock a run that
+// crossed midnight between the swipe up and the reload in (1) found
+// yesterday's anchor, which (5) says is not resumed, so the deck came back on
+// card one (CI, ticket #47).
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
@@ -33,14 +38,17 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { goToCardById, revealCard, isRevealed, logCard, logCardById, deckPosition,
         startAnchors, selectDeckDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
+const { setNow, daysAgo, localDate } = require('../lib/clock');
 
 const NS = 'gym-local:';
+const NOW = '2026-11-25T12:00:00-07:00';
 const GAP_MS = 1100;
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Day 1 on today's weekday, day 2 on every other, so "the other day" is always 2.
 function schedule() {
-    const today = DAY_NAMES[new Date().getDay()];
+    const [y, m, d] = localDate(NOW).split('-').map(Number);
+    const today = DAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
     return {
         version: 2, scheduleIsExplicit: true, totalWorkoutDays: 2,
         workoutDays: DAY_NAMES.map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: dayOfWeek === today ? 1 : 2 })),
@@ -66,9 +74,7 @@ function config() {
 
 // One earlier session so every card has a weight to log.
 function history() {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    d.setHours(9, 0, 0, 0);
+    const d = new Date(daysAgo(NOW, 7));
     return [1, 2].map(day => ({
         date: new Date(d.getTime() + day * 3600000).toISOString(), day, week: 1, submitted: true, plateauBusters: [],
         exercises: ROSTER[day].map(id => ({ id, name: id, type: 'standard', weight: '100', reps: '6', minReps: 5, maxReps: 8 })),
@@ -111,6 +117,7 @@ async function seedAnchor(page, id, dateString) {
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, NOW);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await seedPublicApp(page, { exerciseConfig: config(), workoutHistory: history(), schedule: schedule() });
         await page.evaluate((ns) => {

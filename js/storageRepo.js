@@ -129,6 +129,9 @@
                     const settings = {};
                     settingsSnap.docs.forEach((d) => { settings[d.id] = d.data(); });
 
+                    // The device copy is best effort: a refused write logs a
+                    // warning in storage.setItem and never changes what this
+                    // load returns, so the app gets the cloud's copy.
                     if (history.length > 0) mirror.saveHistory(history);
                     if (settings.exerciseConfig) mirror.saveExerciseConfig(settings.exerciseConfig);
                     if (settings.scheduleConfig) mirror.saveScheduleConfig(settings.scheduleConfig);
@@ -220,9 +223,13 @@
                         .forEach((docId) => batch.delete(settingsCol.doc(docId)));
                     lastSaved.clear();
                     clearGeneration++;
+                    // Clear the mirror now, not after the commit settles: the
+                    // app opens setup at once, and a save made before the
+                    // commit settles must stay in the mirror.
+                    const mirrorCleared = mirror.clearAll();
                     return batch.commit()
                         .catch((e) => console.warn('[repo] cloud clear failed:', e))
-                        .then(() => mirror.clearAll());
+                        .then(() => mirrorCleared);
                 },
 
                 status: () => ({

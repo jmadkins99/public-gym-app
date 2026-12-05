@@ -220,8 +220,11 @@
             const [quickEdit, setQuickEdit] = useState(null);
             // Jessi only: read the saved config's own stamp, the same one
             // buildExerciseConfig carries forward.
+            // The config last loaded or built, kept in memory because a full
+            // device never stored it; storage is the fallback.
+            const lastConfig = useRef(null);
             const showCableStack = () => {
-                try { return isJessiConfig(JSON.parse(storage.getItem('gymExerciseConfig'))); }
+                try { return isJessiConfig(lastConfig.current || JSON.parse(storage.getItem('gymExerciseConfig'))); }
                 catch (e) { return false; }
             };
             const [showBackupReminder, setShowBackupReminder] = useState(false);
@@ -374,14 +377,6 @@
                 }
 
                 return repo.loadAll().then(({ workoutHistory: savedHistory, exerciseConfig: savedConfig, scheduleConfig: savedSchedule, setupCompleted: savedSetup }) => {
-                // Cloud mode, nothing set up yet (brand-new client on a fresh
-                // device): run the wizard; its saves sync through the repo.
-                if (repo.mode !== 'local' && !savedSetup) {
-                    setShowWizard(true);
-                    setHydrated(true);
-                    return;
-                }
-
                 // Rows the retired migrateWorkoutHistory reshaped get their
                 // `day` and flat fields back. Saved only when a row changed,
                 // so a client with no such rows sees no write at all. A failed
@@ -397,9 +392,18 @@
                     }
                 }
 
-                // Load workout history
+                // Cloud mode, nothing set up yet (a brand-new client on a fresh
+                // device, or cloud workouts with no setup marker): run the
+                // wizard; its saves sync through the repo. Any loaded workouts
+                // go into History now, so the client sees them once the wizard
+                // finishes and the first save afterwards doesn't delete them.
                 if (savedHistory) {
                     setWorkoutHistory(savedHistory);
+                }
+                if (repo.mode !== 'local' && !savedSetup) {
+                    setShowWizard(true);
+                    setHydrated(true);
+                    return;
                 }
 
                 // Load workout schedule
@@ -433,6 +437,7 @@
                     }
 
                     const config = savedConfig;
+                    lastConfig.current = config;
                     setIsJessi(isJessiConfig(config));
 
                     // Check for version 2 format (from wizard)
@@ -714,8 +719,8 @@
             // stored alongside the config so they survive writes from rename/reorder/etc.
             const buildExerciseConfig = (days) => {
                 const existingRaw = storage.getItem('gymExerciseConfig');
-                const existing = existingRaw ? (() => { try { return JSON.parse(existingRaw); } catch (e) { return {}; } })() : {};
-                return {
+                const existing = lastConfig.current || (existingRaw ? (() => { try { return JSON.parse(existingRaw); } catch (e) { return {}; } })() : {});
+                const built = {
                     ...existing,
                     version: 2,
                     days,
@@ -725,6 +730,8 @@
                     minimalistPrTracking,
                     repsDropdown
                 };
+                lastConfig.current = built;
+                return built;
             };
 
             const saveExerciseConfig = () => {
@@ -1403,6 +1410,7 @@
                 if (confirm('ARE YOU VERY SURE? This will delete ALL your workout data AND exercise customizations permanently. This cannot be undone!')) {
                     if (confirm('FINAL WARNING: All your progress and custom exercise names/order will be lost forever. Continue?')) {
                         window.repo.clearAll();
+                        lastConfig.current = null;
                         storage.removeItem('lastBackupReminder');
                         setWorkoutHistory([]);
                         setWorkoutData({});
@@ -1440,16 +1448,15 @@
                 <div className="app">
                     {showWizard && (
                         <SetupWizard
-                            onComplete={() => {
-                                // Load data directly instead of reloading page for instant transition
-                                const savedSchedule = storage.getItem('gymScheduleConfig');
-                                if (savedSchedule) {
-                                    setSchedule(JSON.parse(savedSchedule));
+                            onComplete={({ schedule: builtSchedule, exerciseConfig: config }) => {
+                                // Use what the wizard just built, not a reread
+                                // of storage: a full device refuses that write.
+                                if (builtSchedule) {
+                                    setSchedule(builtSchedule);
                                 }
 
-                                const savedExercises = storage.getItem('gymExerciseConfig');
-                                if (savedExercises) {
-                                    const config = JSON.parse(savedExercises);
+                                if (config) {
+                                    lastConfig.current = config;
                                     setIsJessi(isJessiConfig(config));
                                     if (config.version === 2 && config.days) {
                                         const sortedDays = {};

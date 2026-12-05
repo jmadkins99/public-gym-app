@@ -18,6 +18,11 @@
 // To verify this test is real: make the badge text always 'PR'. Every "×2"
 // assertion fails; the lone-PR assertions still pass, so the run and the lone
 // case are told apart.
+//
+// The page clock is pinned to midday (NOW). On the machine's clock a run that
+// crossed midnight between logging and Submit Day had no session for "today",
+// so Submit Day raised an alert that froze the page until puppeteer's 180s
+// protocol timeout (CI, ticket #47).
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
@@ -25,15 +30,10 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, readHistorySessions, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
+const { setNow, daysAgo } = require('../lib/clock');
 
 const NS = 'gym-local:';
-
-const dayOffset = (days, hour) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    d.setHours(hour, 0, 0, 0);
-    return d.toISOString();
-};
+const NOW = '2026-11-25T12:00:00-07:00';
 
 function config() {
     return {
@@ -57,8 +57,8 @@ const SCHEDULE = {
         .map(dayOfWeek => ({ dayOfWeek, workoutDayNumber: 1 })),
 };
 
-const session = (daysAgo, chest, incline) => ({
-    date: dayOffset(-daysAgo, 9), day: 1, week: 1, submitted: true, plateauBusters: [],
+const session = (ago, chest, incline) => ({
+    date: daysAgo(NOW, ago), day: 1, week: 1, submitted: true, plateauBusters: [],
     exercises: [
         { id: 'chest', name: 'Chest Press', category: 'Push', type: 'standard', weight: '100', reps: chest, minReps: 5, maxReps: 8 },
         { id: 'incline', name: 'Incline Press', category: 'Push', type: 'standard', weight: '100', reps: incline, minReps: 5, maxReps: 8 },
@@ -103,6 +103,7 @@ const readHistory = (page) => readHistorySessions(page, (item) =>
     try {
         const page = await browser.newPage();
         const errors = attachConsole(page);
+        await setNow(page, NOW);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
         // --- The helper itself --------------------------------------------
