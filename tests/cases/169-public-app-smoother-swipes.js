@@ -28,7 +28,8 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp, workoutEntry, DEFAULT_NS } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
-const { ACTIVE, deckIndex, bottomNav } = require('../lib/deck');
+const { ACTIVE, deckIndex, bottomNav, historyShown } = require('../lib/deck');
+const { setNow, daysAgo } = require('../lib/clock');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const mk = (id, name, order) => ({
@@ -47,7 +48,8 @@ const SCHEDULE = {
     totalWorkoutDays: 1,
     scheduleIsExplicit: true,
 };
-const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+// A pinned clock, so the seeded sessions sit on fixed calendar days.
+const NOW = '2026-11-25T20:00:00-07:00';
 
 // The deck is at rest: the rail is home and neither it nor a card is still
 // running a transition (a card's own looping animations do not count).
@@ -136,7 +138,7 @@ const drag = (page, dys, want, end) => page.evaluate((dys, want, end) => window.
 // slide or drag left inline.
 const railAtRest = (page) => page.evaluate(() => {
     const rail = document.querySelector('.deck-rail');
-    return { transform: rail.style.transform, slide: rail.style.getPropertyValue('--rail-slide') };
+    return { transform: rail.style.transform, transition: rail.style.transition, slide: rail.style.getPropertyValue('--rail-slide') };
 });
 
 // A slide that starts where the finger let go and takes 0.3s for a full card
@@ -157,13 +159,14 @@ function expectCarryOn(f, dx, label) {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844 });
         const errors = attachConsole(page);
+        await setNow(page, NOW);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
         await seedPublicApp(page, {
             exerciseConfig: config(),
             schedule: SCHEDULE,
             workoutHistory: [
-                workoutEntry({ date: daysAgo(3), day: 1, exercises: [{ id: 'e0', name: 'Exercise 0', weight: '100', reps: '6' }] }),
-                workoutEntry({ date: daysAgo(1), day: 1, exercises: [{ id: 'e0', name: 'Exercise 0', weight: '105', reps: '6' }] }),
+                workoutEntry({ date: daysAgo(NOW, 3), day: 1, exercises: [{ id: 'e0', name: 'Exercise 0', weight: '100', reps: '6' }] }),
+                workoutEntry({ date: daysAgo(NOW, 1), day: 1, exercises: [{ id: 'e0', name: 'Exercise 0', weight: '105', reps: '6' }] }),
             ],
         });
         await page.evaluate((ns) => {
@@ -191,7 +194,7 @@ function expectCarryOn(f, dx, label) {
             await waitForDeckToSettle(page);
             await waitFor(page, 'the slide length to leave the rail', () =>
                 document.querySelector('.deck-rail').style.getPropertyValue('--rail-slide') === '');
-            eq(await railAtRest(page), { transform: 'translateX(0px)', slide: '' }, 'a finished slide leaves nothing inline');
+            eq(await railAtRest(page), { transform: 'translateX(0px)', transition: '', slide: '' }, 'a finished slide leaves nothing inline');
         }
 
         // === 3. The start never passes one card-width ==================
@@ -222,7 +225,7 @@ function expectCarryOn(f, dx, label) {
             // === 5. Cancel leaves nothing behind ===
             eq(up.slotStyle, { transform: 'translateY(0px)', transition: '' }, 'a cancelled drag up leaves the card at rest');
             await waitForDeckToSettle(page);
-            eq(await railAtRest(page), { transform: 'translateX(0px)', slide: '' }, 'and the rail at home');
+            eq(await railAtRest(page), { transform: 'translateX(0px)', transition: '', slide: '' }, 'and the rail at home');
 
             // Up first, so the drag down has a painted move to undo.
             const down = await drag(page, [-50, 100], [-10, 0], 'pointerup');
@@ -230,10 +233,12 @@ function expectCarryOn(f, dx, label) {
             eq(down.slotStyle, { transform: 'translateY(0px)', transition: '' }, 'and its release leaves the card at rest');
             await waitFor(page, 'Exercise settings to open on a drag down', () => !!document.querySelector('.modal.quick-edit'));
         }
-        // It slides down from above; Cancel once it has landed.
-        ok(await page.evaluate(() => document.getAnimations().some((an) => an.animationName === 'quickEditIn') ||
-            getComputedStyle(document.querySelector('.modal.quick-edit')).animationName === 'quickEditIn'),
-            'Exercise settings slides in from above');
+        // It slides down from above: its slide-in starts a full height up.
+        eq(await page.evaluate(() => {
+            const an = document.querySelector('.modal.quick-edit').getAnimations()
+                .find((a) => a.animationName === 'quickEditIn');
+            return an ? an.effect.getKeyframes()[0].transform : null;
+        }), 'translateY(-100%)', 'Exercise settings slides in from above');
         await waitFor(page, 'Exercise settings to finish sliding in', () =>
             !document.getAnimations().some((an) => an.animationName === 'quickEditIn'));
         await page.evaluate(() => {
@@ -260,7 +265,9 @@ function expectCarryOn(f, dx, label) {
         await installGestures(page);
         {
             const dx = Math.round(0.6 * width);
+            const was = await historyShown(page);
             const f = await swipe(page, dx);
+            ok(await historyShown(page) < was, 'a drag right moves History to an earlier date (from ' + was + ')');
             expectCarryOn(f, dx, 'History');
         }
 
