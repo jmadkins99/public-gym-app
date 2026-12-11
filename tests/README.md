@@ -33,6 +33,13 @@ file changed since `.coverage/_base`. It falls back to the full suite whenever
 it can't vouch for a change: a `tests/` edit, a file no case reads, or no map
 yet. It is the everyday check before a commit.
 
+Read a failing case's log where the run prints it inline, at the end under
+its name. Never rerun the suite to see output, and never pipe a run through
+`tail` or `head`: redirect it to a file instead.
+
+A full local `bash run.sh` is optional, since the CI shards run the full
+suite and are the gate before merge.
+
 First run installs the dependencies into `tests/node_modules`.
 
 Fresh checkout or worktree: `npm install --no-package-lock` in `tests/`. The
