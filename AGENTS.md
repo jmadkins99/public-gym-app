@@ -2,61 +2,38 @@
 
 Working agreement for public-gym-app, the clients' app.
 
-## Getting to main
+## Web app playbook
+
+The shared web-app rules (PR flow, checks by hand, localhost, shared app
+facts) are in the root AGENTS.md and the playbook it points to. This file
+holds only what differs here.
 
 `main` is protected by the ruleset "protect main"
 (https://github.com/jmadkins99/public-gym-app/rules/25797432), which nobody
-can bypass: no direct pushes; merge only by squash, once the `test` check is
-green on a branch up to date with `main`. So start each ticket on a fresh branch off an up-to-date
-`main` (`git checkout main && git pull && git checkout -b feat/<name>`), and
-merge it as `C:/Users/josh/Documents/programming/workflow/docs/merging/merging-a-pr.md`
-says.
+can bypass.
 
-## Screenshot check: only what tests can't cover
+## Screenshot check
 
-If a change has something the E2E tests can't verify (how it looks or feels),
-take screenshots of the changed screens at phone and desktop sizes, and show
-them to Josh as the root AGENTS.md says (Showing Josh screenshots). Take them
-with `tests/tools/screens.js` as `docs/screenshots/taking-screenshots.md`
-says, then wait for his OK before pushing. A change the tests fully cover
-needs no check, unless clients see it on load (a new default, a migration's
-result, a newly visible control), since that reaches every client at once.
-
-When Josh asks for localhost, serve the app with
-`python -m http.server 8001 --directory /c/Users/josh/Documents/programming/public-gym-app`,
-end the reply with the link and a short list of what to click and what
-should happen, and stop the server once he replies.
+- Take screenshots with `tests/tools/screens.js`, as
+  `C:/Users/josh/Documents/programming/workflow/docs/screenshots/taking-screenshots.md`
+  and `tests/README.md` say.
+- Beyond what the tests can't cover, a change needs the check when clients see
+  it on load (a new default, a migration's result, a newly visible control),
+  since that reaches every client at once. This case needs Josh's OK before
+  the PR is marked ready, even when the tests cover the change.
 
 ## Tests
 
-Locally, run only the cases your ticket touches, by a substring of the case
-name (`run.sh 127`, `run.sh jessi`):
-
-```bash
-cd tests && bash run.sh <pattern>
-```
-
-The CI shards (`shard 1`-`shard 4`) run the full suite and are the gate before
-merge, so push and let them run; a full local `bash run.sh` is optional
-(`TEST_JOBS=n` sets the job count, `TEST_SHARD=i/n` runs one slice).
-
-Read a failing case's log where the run prints it inline, at the end under
-its name; never rerun the suite to see output, and never pipe a run through
-`tail` or `head` (redirect it to a file instead).
-
-This runner has no `tests/.last-run/`, FLAKY retry, `check-runner.sh` or
-machine-wide test lock until Spec 2 (T1–T6 in `docs/port/catalog.md`) brings
-them over from gym-tracker and rewrites this section.
+Run and CI mechanics are in `tests/README.md`. This runner has no
+`tests/.last-run/`, FLAKY retry, `check-runner.sh` or machine-wide test lock
+until Spec 2 (T1–T6 in `docs/port/catalog.md`) brings them over from
+gym-tracker and rewrites this section.
 
 ## CI
 
-On a branch push, `shard 1`–`shard 4` split the full suite across four
-runners (`TEST_SHARD` in `tests/run.sh`), and `test` passes only if all four
-did. On the merge push to `main` the shards are skipped and `test` accepts
-that, which is safe since the ruleset merges only an up-to-date green
-branch, and `deploy` publishes to GitHub Pages in about 30 seconds. If `deploy` (the only Pages deploy, in the
-`tests` workflow) fails, the site stays on the previous version: say so
-plainly and fix forward on a new branch.
+If `deploy` (the only Pages deploy, in the `tests` workflow) fails, the site
+stays on the previous version: say so plainly and fix forward on a new branch.
+A successful `deploy` publishes to GitHub Pages in about 30 seconds.
 
 ## Clients
 
@@ -82,36 +59,23 @@ plainly and fix forward on a new branch.
 
 ## Notes on the app
 
-- Static site: React + Babel standalone from a CDN, no build step, split into
-  `js/` modules loaded by `index.html`, so editing a file and reloading is
-  the whole dev cycle.
-- Every local URL in `index.html` carries the same `?v=` integer, raised
-  above `main`'s whenever an app file ships so clients drop their cached
-  copy (case 165 and the `?v= bump` CI job check this; see
-  `tests/README.md`).
-- Phones render the app at 0.75 scale, so a 44px tap target is 59 CSS px.
-- Babel standalone in the browser silently ignores an object-rest
-  destructure (`const { a, ...rest } = obj`), so copy and `delete` instead
-  (`Object.assign({}, obj)`).
 - Firestore write promises (`set`, `delete`, `batch.commit`) resolve only
   when the server acknowledges the write and stay pending offline, so order
   later writes by when they are called, not on those promises. A test fake
   must hold a `set()` open to catch this (case 154 does).
 - A change to saved data must handle old rows that lack newer fields or use
-  older field names (recorded in `migrateWorkoutHistory` in
-  `js/migrations.js`, such as a history row's `workoutDayNumber` for `day`),
-  and survive Settings → Export then Import.
-- `localStorage` is namespaced by path (`js/utils.js`): served from
-  `localhost` it is `gym-local:`, so **the local tab starts empty and never
-  touches real `public-gym-app:` data**. Seed state by hand or via
-  Settings → import when a check needs history.
+  older field names, which `migrateWorkoutHistory` in `js/migrations.js`
+  records. For example, a history row's old `workoutDayNumber` name stands for
+  `day`, so a change must handle it.
+- The app is split into `js/` modules loaded by `index.html`, with no build
+  step.
+- Every local URL in `index.html` carries one matching `?v=` integer, raised
+  above `main`'s value whenever an app file ships; the rule and its checks are
+  in `tests/README.md`.
 - On `gym-local:` Firebase stays uninitialized (no sign-in, no network
   calls) unless you opt in with
   `localStorage.setItem('gym-local:enableFirebaseDev', 'true')` to test
   sign-in itself.
-- Port **8001** is public-gym-app's (gym-tracker owns 8000, kanban 8003);
-  gym-tracker also uses the `gym-local:` namespace, so sharing a port
-  overwrites local test data.
 
 ## Agent skills
 
