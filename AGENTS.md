@@ -14,25 +14,26 @@ can bypass.
 
 ## Screenshot check
 
-- Take screenshots with `tests/tools/screens.js`, as `tests/README.md` says.
+- Take screenshots with `tests/tools/screens.js`, as
+  `C:/Users/josh/Documents/programming/workflow/docs/screenshots/taking-screenshots.md`
+  and `tests/README.md` say.
 - Beyond what the tests can't cover, a change needs the check when clients see
   it on load (a new default, a migration's result, a newly visible control),
-  since that reaches every client at once.
+  since that reaches every client at once. This case needs Josh's OK before
+  the PR is marked ready, even when the tests cover the change.
 
 ## Tests
 
-Run and CI mechanics are in `tests/README.md`. Here, run only the cases your
-ticket touches (`bash run.sh <pattern>`), and let the CI shards be the full
-run.
-
-This runner has no `tests/.last-run/`, FLAKY retry, `check-runner.sh` or
-machine-wide test lock until Spec 2 (T1–T6 in `docs/port/catalog.md`) brings
-them over from gym-tracker and rewrites this section.
+Run and CI mechanics are in `tests/README.md`. This runner has no
+`tests/.last-run/`, FLAKY retry, `check-runner.sh` or machine-wide test lock
+until Spec 2 (T1–T6 in `docs/port/catalog.md`) brings them over from
+gym-tracker and rewrites this section.
 
 ## CI
 
 If `deploy` (the only Pages deploy, in the `tests` workflow) fails, the site
 stays on the previous version: say so plainly and fix forward on a new branch.
+A successful `deploy` publishes to GitHub Pages in about 30 seconds.
 
 ## Clients
 
@@ -62,9 +63,15 @@ stays on the previous version: say so plainly and fix forward on a new branch.
   when the server acknowledges the write and stay pending offline, so order
   later writes by when they are called, not on those promises. A test fake
   must hold a `set()` open to catch this (case 154 does).
-- Old rows that lack newer fields or use older field names are recorded in
-  `migrateWorkoutHistory` in `js/migrations.js`, such as a history row's
-  `workoutDayNumber` for `day`.
+- A change to saved data must handle old rows that lack newer fields or use
+  older field names, which `migrateWorkoutHistory` in `js/migrations.js`
+  records. For example, a history row's old `workoutDayNumber` name stands for
+  `day`, so a change must handle it.
+- The app is split into `js/` modules loaded by `index.html`, with no build
+  step.
+- Every local URL in `index.html` carries one matching `?v=` integer, raised
+  above `main`'s value whenever an app file ships; the rule and its checks are
+  in `tests/README.md`.
 - On `gym-local:` Firebase stays uninitialized (no sign-in, no network
   calls) unless you opt in with
   `localStorage.setItem('gym-local:enableFirebaseDev', 'true')` to test
