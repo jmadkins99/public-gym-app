@@ -37,6 +37,10 @@
 //   - In App.jsx, drop the `setWorkoutHistory(savedHistory)` in the wizard
 //     branch of the load and 4 and 5 go red.
 
+// Ian's program opens on the weekday's Day, and Frontal Plane Pulldowns is on
+// Posterior (Tue/Thu/Sat/Sun). Pinned so the case does not depend on the day.
+const TUESDAY = '2026-12-08T12:00:00-07:00';
+
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitFor, waitForApp } = require('../lib/browser');
 const { eq, ok } = require('../lib/assert');
@@ -44,6 +48,7 @@ const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { workoutEntry } = require('../lib/state');
 const { installFakeFirestore } = require('../lib/fakeFirestore');
 const { installQuota } = require('../lib/quota');
+const { setNow } = require('../lib/clock');
 const { bottomNav, historyPress, HISTORY_ACTIVE, ACTIVE, setWeightAndOpen, logCard } = require('../lib/deck');
 
 const W = 'publicUsers/u/workouts/';
@@ -148,6 +153,7 @@ const typeInto = (page, selector, value) => page.evaluate((sel, v) => {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844 });
         const errors = attachConsole(page);
+        await setNow(page, TUESDAY);
         await installFakeFirestore(page);
         await page.evaluateOnNewDocument(SIGNED_IN_HOOK, cloud);
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
