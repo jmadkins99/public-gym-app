@@ -8,8 +8,8 @@
         // unstarted. Every asterisked "estimated" row in the Day Breakdown is a
         // set this screen is designed to stop producing.
         //
-        // The rail, the gestures and their thresholds (SWIPE_V_PIXELS, FLICK_*,
-        // RAIL_MS) live in SwipeRail.jsx, which the History deck shares. This
+        // The rail, the gestures, their thresholds (SWIPE_V_PIXELS, FLICK_*)
+        // and the slide's length live in SwipeRail.jsx, which the History deck shares. This
         // file owns what the cards are and what a vertical drag means.
 
         const PR_CELEBRATION_MS = 2000;
@@ -108,10 +108,12 @@
                 if (leaving && expandedWeightBreakdown === leaving.id) {
                     clearTimeout(collapseTimer.current);
                     collapsePending.current = leaving.id;
+                    // After the longest a slide can take, so the card is
+                    // off-stage by then whatever distance it had left.
                     collapseTimer.current = setTimeout(() => {
                         collapsePending.current = null;
                         closeWeightBreakdown(leaving.id);
-                    }, RAIL_MS);
+                    }, fullSlideMs());
                 }
             };
 
@@ -130,16 +132,18 @@
             // Up on an unrevealed card is the whole point of the screen: it
             // is openWeightBreakdown, which is what stamps startedAt.
             const vertical = {
-                // Down only needs to hint at moving; damp it so the card
-                // feels anchored rather than broken.
-                damp: (dy) => (dy < 0 ? dy : dy * 0.2),
+                // Up only hints at moving, so the card does not ride up with
+                // the finger and drop back as the reveal opens. Down leaves the
+                // card still: Exercise settings slides down from above on
+                // release, and a card pulled down under it would only fight it.
+                damp: (dy) => (dy < 0 ? dy * 0.2 : 0),
                 onRelease: (g) => {
                     const flickedUp = g.vy < -FLICK_SPEED && g.dy < -FLICK_MIN_PIXELS;
                     if ((g.dy < -SWIPE_V_PIXELS || flickedUp) && exercise && !isRevealed) {
                         openWeightBreakdown(exercise.id);
                         return;
                     }
-                    // Down opens this exercise's Settings form over the deck.
+                    // Down opens this exercise's Exercise settings over the deck.
                     // Nothing here closes the panel or touches the anchor, so
                     // an open card keeps its startedAt and is still open when
                     // the form closes. The day pills sit outside the stage, so
@@ -153,7 +157,7 @@
 
             // Manual navigation always steps one card. Only the jump after a
             // LOG skips ahead.
-            const { goTo, go, reset, stageProps, railRef, railStyle, slotProps } =
+            const { goTo, go, reset, fullSlideMs, stageProps, railRef, railStyle, slotProps } =
                 useSwipeRail({ index, setIndex, last: finishIndex, onMove, vertical });
 
             // A day switch swaps the whole roster, so an index into the old one

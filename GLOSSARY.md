@@ -24,6 +24,12 @@ _Avoid_: Sync (that is Firebase sync), copy
 A person who trains with the public app on their own program, such as Jessi or Ian.
 _Avoid_: User, athlete
 
+### Workout
+
+**Exercise settings**:
+The sheet for one exercise that a swipe down on its card pulls down from above. Settings, on its own, means the whole app's settings.
+_Avoid_: Quick edit, settings window
+
 ### History
 
 **Calendar day**:
