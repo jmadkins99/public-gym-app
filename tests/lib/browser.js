@@ -5,6 +5,7 @@ const path = require('path');
 const puppeteer = require(path.join(__dirname, '..', 'node_modules', 'puppeteer-core'));
 const { installCdnShim } = require('./cdn');
 const { PILL_JS } = require('./pill');
+const { pinDefaultClock } = require('./clock');
 
 // Try a few common chrome locations so this works on different boxes.
 // puppeteer-core (unlike puppeteer) never downloads a browser of its own, so
@@ -60,6 +61,7 @@ async function launch() {
         const page = await newPage(...args);
         await installCdnShim(page);
         await page.evaluateOnNewDocument(PILL_JS);
+        await pinDefaultClock(page);
         return page;
     };
     return browser;

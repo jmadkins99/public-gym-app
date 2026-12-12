@@ -18,6 +18,7 @@ const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { workoutEntry } = require('../lib/state');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { pinnedNow } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const sched = (days) => ({
@@ -29,7 +30,7 @@ const sched = (days) => ({
 const BARE = sched([['Tuesday', 1], ['Thursday', 2], ['Sunday', 1]]);
 const NAMESPACED = sched([['Monday', 2], ['Friday', 1]]);
 const HISTORY = [workoutEntry({
-    date: new Date(Date.now() - 3 * 86400000).toISOString(), day: 1,
+    date: new Date(pinnedNow() - 3 * 86400000).toISOString(), day: 1,
     exercises: [{ id: 'x1', name: 'Legacy Press', weight: '50', reps: '8' }],
 })];
 

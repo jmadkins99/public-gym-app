@@ -30,8 +30,9 @@ const { seedPublicApp, DEFAULT_NS } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, readHistorySessions } = require('../lib/deck');
+const { pinnedDate } = require('../lib/clock');
 
-const monday = new Date();
+const monday = pinnedDate();
 monday.setHours(12, 0, 0, 0);
 monday.setDate(monday.getDate() + (monday.getDay() === 0 ? -6 : 1 - monday.getDay()));
 const at = (dayOffset) => new Date(monday.getTime() + dayOffset * 86400000).toISOString();

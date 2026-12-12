@@ -29,9 +29,10 @@ const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/stat
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
+const { pinnedDate } = require('../lib/clock');
 
 function todayAt(hour, min = 0) {
-    const d = new Date();
+    const d = pinnedDate();
     d.setHours(hour, min, 0, 0);
     return d;
 }
