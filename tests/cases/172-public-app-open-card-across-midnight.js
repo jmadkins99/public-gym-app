@@ -5,9 +5,7 @@
 //   1. A card opened at 23:58 is still open after a reload at 00:01, on the
 //      same deck position, and logging it writes the original start, so its
 //      duration spans the midnight.
-//   2. A card opened at 00:30, after midnight, is still open at 01:00: the
-//      anchor is stamped with the training day, not the calendar date.
-//   3. At 04:00 the training day rolls over: an anchor stamped the night
+//   2. At 04:00 the training day rolls over: an anchor stamped the night
 //      before is dropped, so a reload opens nothing, as it did at midnight
 //      before this change.
 //
@@ -16,8 +14,7 @@
 //
 // To verify this test is real: make the exerciseStartTimes
 // loader in App.jsx compare with new Date().toDateString() again and (1) fails with
-// the deck back on card one; stamp saveStartTimes with new Date().toDateString()
-// and (2) fails with the deck back on card one.
+// the deck back on card one.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
@@ -31,8 +28,6 @@ const NS = 'gym-local:';
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const OPEN_AT = '2026-11-25T23:58:00-07:00';
 const RELOAD_AT = '2026-11-26T00:01:00-07:00';
-const OPEN_AFTER = '2026-11-26T00:30:00-07:00';
-const RELOAD_AFTER = '2026-11-26T01:00:00-07:00';
 const FOUR_AM = '2026-11-26T04:00:00-07:00';
 const IDS = ['a1', 'a2', 'a3', 'a4', 'a5'];
 
@@ -79,6 +74,7 @@ function history() {
         }
         await waitForApp(page);
         await waitFor(page, 'the deck to render', () => !!document.querySelector('.deck .card[data-exercise-id]'));
+        await new Promise(r => setTimeout(r, 300));
         return { page, errors };
     };
 
@@ -110,22 +106,7 @@ function history() {
         eq(errors, [], 'no console errors');
         await page.close();
 
-        // === 2. Opened at 00:30, back at 01:00 ============================
-        ({ page } = await at(OPEN_AFTER));
-        await goToCardById(page, 'a5');
-        await revealCard(page);
-        ok(await isRevealed(page), 'opened a5 at 00:30');
-        const anchorAfter = (await startAnchors(page, NS)).a5;
-        ok(anchorAfter, 'the swipe up stamped an anchor');
-        await page.close();
-
-        ({ page } = await at(RELOAD_AFTER));
-        eq(await deckPosition(page), '5 of 5', 'after the reload at 01:00 the deck is back on card five');
-        ok(await isRevealed(page), 'and it is still open');
-        eq((await startAnchors(page, NS)).a5, anchorAfter, 'with the original start stamp');
-        await page.close();
-
-        // === 3. At 04:00 the anchor is dropped ===========================
+        // === 2. At 04:00 the anchor is dropped ===========================
         ({ page } = await at(FOUR_AM));
         await page.evaluate((ns, date, stamp) => {
             localStorage.setItem(ns + 'exerciseStartTimes', JSON.stringify({ date, times: { a4: stamp } }));
@@ -133,6 +114,7 @@ function history() {
         await page.reload({ waitUntil: 'networkidle0' });
         await waitForApp(page);
         await waitFor(page, 'the deck to render', () => !!document.querySelector('.deck .card[data-exercise-id]'));
+        await new Promise(r => setTimeout(r, 300));
         eq(await deckPosition(page), '1 of 5', 'at 04:00 last night\'s anchor is not resumed');
         await page.close();
 

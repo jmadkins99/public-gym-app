@@ -946,7 +946,7 @@
 
                 // Find if there's already a workout for today
                 const today = trainingDay();
-                const todayWeek = getWeekNumber(new Date(timestamp), workoutHistory);
+                const todayWeek = getWeekNumber(today, workoutHistory);
 
                 let existingWorkoutIndex = workoutHistory.findIndex(w => {
                     const workoutDate = trainingDay(w.date);

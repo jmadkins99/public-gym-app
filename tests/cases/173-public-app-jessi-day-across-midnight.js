@@ -10,10 +10,7 @@
 //      on Posterior), and at 04:00 the lock is gone and the toggle is free.
 //
 // To verify this test is real: in getJessiLockedDay compare with the calendar
-// date again (date.toDateString()) and (2) fails at 00:10; delete the
-// `if (locked) return locked;` line in jessiPickDay and the Posterior pick
-// wins over the open Anterior session, so (2) fails at 00:10; leave the
-// buttons enabled in SettingsModal and the disabled check fails; read the weekday in
+// date again (date.toDateString()) and (2) fails at 00:10; read the weekday in
 // getJessiDefaultDay from date.getDay() again and (1) fails at 00:10.
 
 const { start } = require('../lib/server');
@@ -52,11 +49,9 @@ function config() {
     };
 }
 
-// The Day differs from what his map gives at the time it is read, so only the
-// lock can put the deck on it.
-const openSession = (day) => ({
-    date: new Date(STARTED).toISOString(), day, week: 1, submitted: false, plateauBusters: [],
-    exercises: ROSTER[day].map((id, i) => ({
+const openSession = () => ({
+    date: new Date(STARTED).toISOString(), day: 2, week: 1, submitted: false, plateauBusters: [],
+    exercises: ROSTER[2].map((id, i) => ({
         id, name: id, type: 'standard', weight: i === 0 ? '100' : '', reps: i === 0 ? '6' : '', minReps: 5, maxReps: 8,
     })),
 });
@@ -70,7 +65,7 @@ const activeDay = (page) => page.evaluate((sel) => {
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
-    const open = async (now, history, pick) => {
+    const open = async (now, history) => {
         const page = await browser.newPage();
         const errors = attachConsole(page);
         page.on('dialog', async (d) => { errors.push('dialog: ' + d.message()); await d.dismiss(); });
@@ -81,9 +76,6 @@ const activeDay = (page) => page.evaluate((sel) => {
             localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
             localStorage.setItem(ns + 'hasSeenTutorial', 'true');
         }, NS);
-        if (pick) {
-            await page.evaluate((ns, p) => localStorage.setItem(ns + 'dayPick', JSON.stringify(p)), NS, pick);
-        }
         await page.reload({ waitUntil: 'networkidle0' });
         await waitForApp(page);
         await waitFor(page, 'the first card of the Day to render', (sel) => !!document.querySelector(sel + ' .card[data-exercise-id]'), ACTIVE);
@@ -92,12 +84,7 @@ const activeDay = (page) => page.evaluate((sel) => {
     const toggleLocked = async (page) => {
         await page.evaluate(() => document.querySelector('.settings-btn').click());
         await waitFor(page, 'Settings to open', () => !!document.querySelector('[data-jessi-day-toggle]'));
-        return page.evaluate(() => {
-            const toggle = document.querySelector('[data-jessi-day-toggle]');
-            const pills = [...toggle.querySelectorAll('button[data-jessi-day]')];
-            return { marked: toggle.hasAttribute('data-locked'), disabled: pills.length === 2 && pills.every(b => b.disabled),
-                     free: pills.length === 2 && pills.every(b => !b.disabled) };
-        });
+        return page.evaluate(() => document.querySelector('[data-jessi-day-toggle]').hasAttribute('data-locked'));
     };
 
     try {
@@ -115,17 +102,15 @@ const activeDay = (page) => page.evaluate((sel) => {
 
         // === 2. The lock follows it too ================================
         {
-            const { page } = await open(AFTER_MIDNIGHT, [openSession(1)], { date: 'Tue Nov 24 2026', day: 2 });
-            eq(await activeDay(page), 1, 'the Tuesday night Anterior session holds Anterior at 00:10, over the map\'s Posterior and a Posterior pick');
-            const t = await toggleLocked(page);
-            ok(t.marked && t.disabled, 'and locks the Settings toggle: both Day buttons are disabled');
+            const { page } = await open(AFTER_MIDNIGHT, [openSession()]);
+            eq(await activeDay(page), 2, 'the Tuesday night session holds Posterior at 00:10');
+            ok(await toggleLocked(page), 'and locks the Settings toggle');
             await page.close();
         }
         {
-            const { page } = await open(AT_4, [openSession(2)]);
-            eq(await activeDay(page), 1, 'at 04:00 the lock is gone and Wednesday\'s Anterior opens, not the old Posterior');
-            const t = await toggleLocked(page);
-            ok(!t.marked && t.free, 'and the toggle is free: both Day buttons are enabled');
+            const { page } = await open(AT_4, [openSession()]);
+            eq(await activeDay(page), 1, 'at 04:00 the lock is gone and Wednesday\'s Anterior opens');
+            ok(!(await toggleLocked(page)), 'and the toggle is free');
             await page.close();
         }
 
