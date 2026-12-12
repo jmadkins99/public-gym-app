@@ -232,8 +232,8 @@
 
             // Only today's open sessions can collide with the new day (same
             // date, so they are the ones getJessiLockedDay would pick up).
-            const today = new Date().toDateString();
-            const collides = (w) => !!w && !w.submitted && new Date(w.date).toDateString() === today;
+            const today = trainingDateString();
+            const collides = (w) => !!w && !w.submitted && trainingDateString(w.date) === today;
             const anyOpen = cleanSlate && Array.isArray(workoutHistory) && workoutHistory.some(collides);
 
             return {
@@ -309,9 +309,9 @@
         // The Day today's unsubmitted session is on, or null. Anything logged
         // and not yet submitted fixes the Day until Submit Day.
         function getJessiLockedDay(history, exercisesByDay, date = new Date()) {
-            const today = date.toDateString();
+            const today = trainingDateString(date);
             for (const w of history) {
-                if (w.submitted || new Date(w.date).toDateString() !== today) continue;
+                if (w.submitted || trainingDateString(w.date) !== today) continue;
                 const day = jessiSessionDay(w, exercisesByDay);
                 if (day) return day;
             }
@@ -327,6 +327,6 @@
             const locked = getJessiLockedDay(history, exercisesByDay, date);
             if (locked) return locked;
             const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-            const entry = JESSI_SPLIT_SCHEDULE.find(d => d.dayOfWeek === names[date.getDay()]);
+            const entry = JESSI_SPLIT_SCHEDULE.find(d => d.dayOfWeek === names[trainingDay(date).getDay()]);
             return entry ? entry.workoutDayNumber : 1;
         }

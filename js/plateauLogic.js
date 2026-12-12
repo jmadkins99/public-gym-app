@@ -36,13 +36,11 @@
             if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
 
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
 
             const previousWorkout = workoutHistory
                 .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
+                    const workoutDate = trainingDay(w.date);
                     if (workoutDate > today) return false;
                     if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
                     const exercise = w.exercises.find(e => e.id === exerciseId);
@@ -354,13 +352,11 @@
         function getPRStreak(exerciseId, workoutHistory) {
             if (!workoutHistory || workoutHistory.length === 0) return null;
 
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
 
             const sessions = workoutHistory
                 .filter(w => {
-                    const workoutDate = new Date(w.date);
-                    workoutDate.setHours(0, 0, 0, 0);
+                    const workoutDate = trainingDay(w.date);
                     if (workoutDate > today) return false;
                     if (workoutDate.getTime() === today.getTime() && !w.submitted) return false;
                     const exercise = w.exercises.find(e => e.id === exerciseId);
@@ -395,10 +391,10 @@
         // Check if last submitted session for this day flagged this exercise as a plateau buster
         function isPlateauBuster(exerciseId, workoutHistory) {
             if (!workoutHistory || workoutHistory.length === 0) return false;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkout = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);
@@ -414,10 +410,10 @@
         // Trial of Strength: two sessions ago had plateau buster, last session hit maxReps+
         function getPRWeightRecovery(exerciseId, workoutHistory) {
             if (!workoutHistory || workoutHistory.length < 2) return null;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkouts = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);
@@ -446,10 +442,10 @@
         // in rep range but didn't reach maxReps
         function getFailedPlateauBusterRetry(exerciseId, workoutHistory) {
             if (!workoutHistory || workoutHistory.length < 2) return null;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkouts = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);
@@ -482,10 +478,10 @@
             const exerciseId = exerciseConfig.id;
             if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkout = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);
@@ -517,10 +513,10 @@
         // uses, so a newer NA row can't hide the set that drives it.
         function getLastPRWeight(exerciseId, workoutHistory) {
             if (!workoutHistory || workoutHistory.length === 0) return null;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkout = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);
@@ -539,10 +535,10 @@
             const exerciseId = exerciseConfig.id;
             if (isNoBump(exerciseConfig)) return null;
             if (!workoutHistory || workoutHistory.length === 0) return null;
-            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const previousWorkout = workoutHistory
                 .filter(w => {
-                    const d = new Date(w.date); d.setHours(0, 0, 0, 0);
+                    const d = trainingDay(w.date);
                     if (d > today) return false;
                     if (d.getTime() === today.getTime() && !w.submitted) return false;
                     const ex = w.exercises.find(e => e.id === exerciseId);

@@ -94,12 +94,10 @@
                 );
             }
 
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
             const loggedWorkout = isLogged ? workoutHistory.find(w => {
                 if (w.submitted) return false;
-                const workoutDate = new Date(w.date);
-                workoutDate.setHours(0, 0, 0, 0);
+                const workoutDate = trainingDay(w.date);
                 return workoutDate.getTime() === today.getTime() && w.exercises &&
                     w.exercises.some(e => e.id === exercise.id && e.loggedAt);
             }) : null;
