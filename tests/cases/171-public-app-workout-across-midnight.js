@@ -18,7 +18,8 @@
 //
 // To verify this test is real: in trainingDay (js/trainingDay.js) shift by 5
 // hours instead of 4 and (3) fails at 04:00; shift by 3 and (3) fails at
-// 03:59; shift by 0 and (1) fails.
+// 03:59; shift by 0 and (1) fails; rewrite the workout's date to the new
+// set's time when it joins and (1) fails on the start instant.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
@@ -26,7 +27,7 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { logCardById, submitDay, readHistorySessions, bottomNav } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
-const { setNow, daysAgo, localDate } = require('../lib/clock');
+const { setNow, daysAgo } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -74,6 +75,13 @@ const records = (page) => page.evaluate((ns) => {
                      logged: w.exercises.filter(e => e.loggedAt).map(e => e.id) }));
 }, NS);
 
+// The workout's start is the 23:50 set, not a later rewrite: the clock ticks
+// on from the pinned instant, so the stored start is a few seconds past it.
+const startedAtLate = (iso) => {
+    const ms = new Date(iso) - new Date(LATE);
+    return ms >= 0 && ms < 5 * 60000;
+};
+
 (async () => {
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
@@ -116,7 +124,7 @@ const records = (page) => page.evaluate((ns) => {
         let recs = await records(page);
         eq(recs.length, 1, 'one workout, not a second session on the new date');
         eq(recs[0].logged, ['a1', 'a2'], 'holding both sets');
-        eq(localDate(recs[0].date), localDate(LATE), 'dated by when it started, the 25th');
+        ok(startedAtLate(recs[0].date), 'dated by when it started, 23:50 on the 25th, not rewritten to the 00:10 set');
         await bottomNav(page, 'History');
         const cards = await readHistorySessions(page, (i) => i.querySelectorAll('.history-exercise').length);
         eq(cards.length, 3, 'History shows the two seeded sessions and one card for the workout');
@@ -134,7 +142,7 @@ const records = (page) => page.evaluate((ns) => {
         recs = await records(page);
         eq(recs.length, 1, 'still one workout');
         ok(recs[0].submitted, 'and it is submitted');
-        eq(localDate(recs[0].date), localDate(LATE), 'still dated by its start');
+        ok(startedAtLate(recs[0].date), 'still dated by its start, 23:50 on the 25th');
         await page.close();
 
         // === 3. 04:00 rolls the training day over =======================
