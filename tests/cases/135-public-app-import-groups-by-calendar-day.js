@@ -76,7 +76,7 @@ const IMPORT_PROBE = async (cloudDocs) => {
     return {
         written: fake.calls
             .filter(c => c.op === 'set' && c.path.indexOf('/workouts/') !== -1)
-            .map(c => ({ id: c.path.split('/').pop(), ...c.data })),
+            .map(c => Object.assign({}, c.data, { id: c.path.split('/').pop() })),
         docs: Array.from(fake.stored.entries())
             .filter(([path]) => path.indexOf(col) === 0 && path.slice(col.length).indexOf('/') === -1)
             .map(([path, data]) => ({ id: path.slice(col.length), data })),
@@ -112,6 +112,8 @@ const runImport = async (page, label, { cloud = [], local, expectedUploads }) =>
         const doc = docs.find(d => d.id === id);
         return doc ? canonical(doc.data) : 'missing ' + id;
     }), cloudDocs.map(([, w]) => canonical(w)), label + ': every cloud doc is unchanged');
+    eq(written.filter(w => w.id !== w.entryId).map(w => w.id + ' holds ' + w.entryId), [],
+        label + ': each written record\'s stored id is its entryId');
     const uploaded = docs.filter(d => cloudIds.indexOf(d.id) === -1);
     eq(uploaded.filter(d => d.data.entryId !== d.id).map(d => d.id + ' holds ' + d.data.entryId), [],
         label + ': each uploaded doc is stored under its own entryId');
@@ -193,7 +195,8 @@ const keyOf = (w) => localDate(w.date) + ' Day ' + w.day;
             'the submitted session wins when it comes last and is the later one');
         const oldUp = duplicates.find(w => localDate(w.date) === DAY_OLD);
         eq(oldUp.exercises[0].weight, '150', 'an old row without newer fields still imports');
-        eq(typeof oldUp.entryId, 'string', 'the old row gets an entryId on import');
+        eq(typeof oldUp.entryId === 'string' && oldUp.entryId.length > 0, true,
+            'the old row gets a non-empty entryId on import');
 
         // 6. Older row shapes.
         const migrated = (date, n) => ({ date: new Date(date).toISOString(), workoutDayNumber: n,
