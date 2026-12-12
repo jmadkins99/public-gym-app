@@ -12,8 +12,8 @@
 // Each time is a fresh page with its own pinned clock over the shared saved
 // data, since a page's clock is fixed once installed.
 //
-// To verify this test is real: make saveStartTimes and the exerciseStartTimes
-// loader in App.jsx stamp new Date().toDateString() again and (1) fails with
+// To verify this test is real: make the exerciseStartTimes
+// loader in App.jsx compare with new Date().toDateString() again and (1) fails with
 // the deck back on card one.
 
 const { start } = require('../lib/server');
