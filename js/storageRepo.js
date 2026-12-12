@@ -19,9 +19,9 @@
                 mode: 'local',
 
                 loadAll: () => Promise.resolve({
-                    workoutHistory: parse(storage.getItem('gymWorkoutHistory')),
-                    exerciseConfig: parse(storage.getItem('gymExerciseConfig')),
-                    scheduleConfig: parse(storage.getItem('gymScheduleConfig')),
+                    workoutHistory: parse(readWithLegacyFallback('gymWorkoutHistory')),
+                    exerciseConfig: parse(readWithLegacyFallback('gymExerciseConfig')),
+                    scheduleConfig: parse(readWithLegacyFallback('gymScheduleConfig')),
                     setupCompleted: parse(storage.getItem('gymSetupCompleted')),
                 }),
 

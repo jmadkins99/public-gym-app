@@ -350,8 +350,8 @@
 
                 if (!setupCompleted) {
                     // Check if user has existing data
-                    const hasHistory = storage.getItem('gymWorkoutHistory');
-                    const hasConfig = storage.getItem('gymExerciseConfig');
+                    const hasHistory = readWithLegacyFallback('gymWorkoutHistory');
+                    const hasConfig = readWithLegacyFallback('gymExerciseConfig');
 
                     if (hasHistory || hasConfig) {
                         // Existing user - auto-migrate. History is left as
