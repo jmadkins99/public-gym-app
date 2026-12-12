@@ -5,9 +5,11 @@
 // (JESSI_SPLIT_SCHEDULE) says Tuesday Posterior, Wednesday Anterior:
 //   1. At 00:10 on Wednesday, with no session, he is still on Tuesday's
 //      Posterior; at 03:59 too; at 04:00 Wednesday's Anterior takes over.
-//   2. An unsubmitted Posterior session started Tuesday 23:50 still locks his
+//   2. An unsubmitted Anterior session started Tuesday 23:50 still locks his
 //      Day at 00:10 Wednesday (the Settings toggle is locked and the deck is
-//      on Posterior), and at 04:00 the lock is gone and the toggle is free.
+//      on Anterior, over a stored Posterior pick). At 04:00 a leftover
+//      Posterior session no longer locks: Wednesday's Anterior opens and the
+//      toggle is free.
 //
 // To verify this test is real: in getJessiLockedDay compare with the calendar
 // date again (date.toDateString()) and (2) fails at 00:10; delete the
