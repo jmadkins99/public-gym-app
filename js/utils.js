@@ -4,8 +4,9 @@
             const savedSchedule = storage.getItem('gymScheduleConfig');
             if (!savedSchedule) {
                 // Fallback to alternating days if no schedule
-                const today = trainingDay();
+                const today = new Date();
                 const referenceDate = new Date(2025, 11, 14);
+                today.setHours(0, 0, 0, 0);
                 referenceDate.setHours(0, 0, 0, 0);
                 const diffTime = today - referenceDate;
                 const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
@@ -17,7 +18,8 @@
             // If the schedule wasn't explicitly set on the preset, don't highlight any day as today
             if (!schedule.scheduleIsExplicit) return null;
 
-            const dayOfWeek = trainingDay().getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+            const today = new Date();
+            const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
 
             // Map day numbers to day names
             const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -217,13 +219,13 @@
             load(key) {
                 try {
                     const saved = JSON.parse(storage.getItem(key) || 'null');
-                    return saved && saved.date === trainingDateString() ? saved : null;
+                    return saved && saved.date === new Date().toDateString() ? saved : null;
                 } catch (e) {
                     return null;
                 }
             },
             save(key, fields) {
-                storage.setItem(key, JSON.stringify({ date: trainingDateString(), ...fields }));
+                storage.setItem(key, JSON.stringify({ date: new Date().toDateString(), ...fields }));
             },
             remove(key) {
                 storage.removeItem(key);

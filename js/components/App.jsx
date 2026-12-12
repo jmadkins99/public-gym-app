@@ -69,11 +69,11 @@
             // overnight comes back to the foreground without reloading, so
             // everything keyed to "today" would otherwise stay on the date the
             // page loaded on. Only a change of date moves it, never every return.
-            const [today, setToday] = useState(() => trainingDateString());
+            const [today, setToday] = useState(() => new Date().toDateString());
             const lastChosenOn = useRef(today);
             useEffect(() => {
                 const onVisible = () => {
-                    if (document.visibilityState === 'visible') setToday(trainingDateString());
+                    if (document.visibilityState === 'visible') setToday(new Date().toDateString());
                 };
                 document.addEventListener('visibilitychange', onVisible);
                 return () => document.removeEventListener('visibilitychange', onVisible);
@@ -115,7 +115,7 @@
             // new day, so yesterday's anchors can never leak into today.
             const saveStartTimes = (times) => {
                 storage.setItem('exerciseStartTimes', JSON.stringify({
-                    date: trainingDateString(),
+                    date: new Date().toDateString(),
                     times
                 }));
                 return times;
@@ -132,7 +132,7 @@
             const [exerciseStartTimes, setExerciseStartTimes] = useState(() => {
                 try {
                     const saved = JSON.parse(storage.getItem('exerciseStartTimes') || 'null');
-                    return saved && saved.date === trainingDateString() ? saved.times : {};
+                    return saved && saved.date === new Date().toDateString() ? saved.times : {};
                 } catch (e) {
                     return {};
                 }
@@ -193,13 +193,13 @@
             // open card keeps the original stamp. Skipped for an anchor whose
             // movement is gone from the program or already logged today.
             const restoreOpenCard = (days, history) => {
-                const today = trainingDateString();
+                const today = new Date().toDateString();
                 for (const id of Object.keys(exerciseStartTimes)) {
                     // A switched-off movement is not on the deck, so there is
                     // no card to put back open.
                     const dayNum = Object.keys(days).find(d => (days[d] || []).some(ex => ex.id === id && ex.enabled !== false));
                     if (dayNum === undefined) continue;
-                    const record = history.find(w => trainingDateString(w.date) === today
+                    const record = history.find(w => new Date(w.date).toDateString() === today
                         && String(w.day) === String(dayNum) && !w.submitted);
                     const row = record && record.exercises.find(e => e.id === id);
                     if (row && hasLoggedData(row)) continue;
@@ -553,7 +553,7 @@
                 if (schedule && schedule.workoutDays && schedule.workoutDays.length > 0) {
                     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday',
                                       'Thursday', 'Friday', 'Saturday'];
-                    const todayName = dayNames[trainingDay().getDay()];
+                    const todayName = dayNames[new Date().getDay()];
                     const todayEntry = schedule.scheduleIsExplicit
                         ? schedule.workoutDays.find(wd => wd.dayOfWeek === todayName)
                         : null;
@@ -617,7 +617,7 @@
             // has released the Day, and following it would undo the move
             // Submit Day just made.
             const loggedTodayKey = workoutHistory
-                .filter(w => trainingDateString(w.date) === today
+                .filter(w => new Date(w.date).toDateString() === today
                     && !(jessiAlt && w.submitted)
                     && (w.exercises || []).some(hasLoggedData))
                 .map(w => String(w.day)).sort().join(',');
@@ -637,10 +637,12 @@
 
             // Restore logged state and workout data from today's workout
             useEffect(() => {
-                const today = trainingDay();
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
 
                 const todayWorkout = workoutHistory.find(w => {
-                    const workoutDate = trainingDay(w.date);
+                    const workoutDate = new Date(w.date);
+                    workoutDate.setHours(0, 0, 0, 0);
                     const isSameDay = workoutDate.getTime() === today.getTime();
                     const isSameWorkoutDay = w.day === currentDay;
                     return isSameDay && isSameWorkoutDay;
@@ -697,9 +699,11 @@
             };
 
             const getTodayWorkout = () => {
-                const today = trainingDay();
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
                 return workoutHistory.find(w => {
-                    const workoutDate = trainingDay(w.date);
+                    const workoutDate = new Date(w.date);
+                    workoutDate.setHours(0, 0, 0, 0);
                     const isSameDay = workoutDate.getTime() === today.getTime();
                     const isSameWorkoutDay = w.day === currentDay;
                     return isSameDay && isSameWorkoutDay;
@@ -774,7 +778,8 @@
             const getPreviousWorkout = (exerciseId) => {
                 if (workoutHistory.length === 0) return null;
 
-                const today = trainingDay();
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
 
                 // Collect all sessions that included this exercise (regardless of NA status)
                 // Newest first by date rather than by storage order, which an
@@ -787,7 +792,8 @@
                     // the session before it, not repeat it back. A submitted
                     // day is a finished session and counts. Mirrors the
                     // personal app's getPreviousWorkout.
-                    const workoutDate = trainingDay(workout.date);
+                    const workoutDate = new Date(workout.date);
+                    workoutDate.setHours(0, 0, 0, 0);
                     if (workoutDate.getTime() === today.getTime() && !workout.submitted) continue;
 
                     const exercise = workout.exercises.find(e => e.id === exerciseId);
@@ -945,11 +951,13 @@
                 }));
 
                 // Find if there's already a workout for today
-                const today = trainingDay();
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
                 const todayWeek = getWeekNumber(today, workoutHistory);
 
                 let existingWorkoutIndex = workoutHistory.findIndex(w => {
-                    const workoutDate = trainingDay(w.date);
+                    const workoutDate = new Date(w.date);
+                    workoutDate.setHours(0, 0, 0, 0);
                     const isSameDay = workoutDate.getTime() === today.getTime();
                     const isSameWorkoutDay = w.day === currentDay;
                     const isNotSubmitted = !w.submitted;
@@ -1041,6 +1049,7 @@
                         workout.exercises.push(exerciseToSave);
                     }
 
+                    workout.date = timestamp; // Update to latest timestamp
                     savedWorkout = workout;
                 } else {
                     // Create new workout with all exercises initialized to NA

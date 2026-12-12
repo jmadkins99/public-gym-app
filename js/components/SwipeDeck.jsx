@@ -240,16 +240,16 @@
             };
 
             // ---- Finish card -------------------------------------------------
-            const today = trainingDay();
+            const today = new Date(); today.setHours(0, 0, 0, 0);
             const todayWorkout = workoutHistory.find((w) => {
-                const d = trainingDay(w.date);
+                const d = new Date(w.date); d.setHours(0, 0, 0, 0);
                 return d.getTime() === today.getTime();
             });
             const doneCount = exercises.filter((ex) => loggedExercises[ex.id]).length;
             const timing = todayWorkout ? getSessionTiming(todayWorkout, foregroundAt) : null;
             // A submitted day is over, so only an unsubmitted one gets the clock.
             const liveWorkout = workoutHistory.find((w) => {
-                const d = trainingDay(w.date);
+                const d = new Date(w.date); d.setHours(0, 0, 0, 0);
                 return d.getTime() === today.getTime() && !w.submitted;
             });
 

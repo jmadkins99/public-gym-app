@@ -84,7 +84,7 @@
         function useHistoryTiming(workout, foregroundAt) {
             const [now, setNow] = React.useState(() => new Date());
             const inProgress = !workout.submitted
-                && trainingDay(workout.date).getTime() === trainingDay(now).getTime();
+                && startOfDate(workout.date).getTime() === startOfDate(now).getTime();
             React.useEffect(() => {
                 if (!inProgress) return;
                 const id = setInterval(() => setNow(new Date()), 1000);
