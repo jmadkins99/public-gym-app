@@ -303,7 +303,10 @@ const hitArea = (page, selector) => page.evaluate((sel) => {
 
             // Pads must not cross into a neighbouring control, on a short phone.
             await page.setViewport({ width: 390, height: 700 });
-            await page.waitForSelector('.history-jump', { timeout: 8000 });
+            await waitFor(page, 'the History footer laid out within the 700px viewport', () => {
+                const foot = document.querySelector('.history-foot');
+                return window.innerHeight === 700 && !!foot && foot.getBoundingClientRect().bottom <= window.innerHeight;
+            });
             const pads = await page.evaluate(() => {
                 const btns = Array.from(document.querySelector('.history-foot').querySelectorAll('button'));
                 const issues = [];
