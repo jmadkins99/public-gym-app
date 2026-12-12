@@ -3,6 +3,13 @@
         // Settings -> Reset. The bare keys stay, since the origin is shared
         // with gym-tracker. A device that migrated before the marker existed
         // runs it once more, then gains the marker.
+        // Old values whose copy a full device refused, by key. Until a later
+        // load copies them, reads of those keys fall back to them.
+        const refusedLegacyCopies = {};
+        function readWithLegacyFallback(key) {
+            return storage.getItem(key) || refusedLegacyCopies[key] || null;
+        }
+
         function migrateToNamespacedStorage() {
             if (storage.getItem('namespaceMigrated')) return;
             const keysToMigrate = ['gymWorkoutHistory', 'gymExerciseConfig', 'gymScheduleConfig', 'lastBackupReminder'];
@@ -19,7 +26,10 @@
                     storage.setItem(key, oldData);
                     // A refused write (full device) leaves the key empty, so
                     // read it back rather than trust the write.
-                    if (storage.getItem(key) !== oldData) allLanded = false;
+                    if (storage.getItem(key) !== oldData) {
+                        allLanded = false;
+                        refusedLegacyCopies[key] = oldData;
+                    }
                     // Optionally remove the old data to clean up
                     // Commenting this out to be safe - users can manually clear old data later
                     // localStorage.removeItem(key);

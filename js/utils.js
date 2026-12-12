@@ -201,7 +201,13 @@
             // the browser refuses) throws on write; that must never stop the
             // app loading or saving in memory. A refused write logs a warning,
             // and the data is simply written again by a later save or load.
+            // A non-string value is a caller bug (a call with no key leaves the
+            // value undefined), so it is logged and never written.
             setItem: (key, value) => {
+                if (typeof value !== 'string') {
+                    console.error('[storage] Refused non-string write of "' + key + '":', value);
+                    return;
+                }
                 try {
                     localStorage.setItem(APP_NAMESPACE + key, value);
                 } catch (e) {
