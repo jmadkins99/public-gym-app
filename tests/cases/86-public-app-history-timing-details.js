@@ -29,13 +29,14 @@ const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
 
 // Two sessions in the current week: one carrying timestamps, one not. Anchor
 // them to this week's Monday instead of "hours ago" so the case does not fall
 // across a week boundary when it runs on Monday.
-const now = new Date();
+const now = pinnedDate();
 const weekStart = new Date(now);
 weekStart.setHours(12, 0, 0, 0);
 weekStart.setDate(weekStart.getDate() + (weekStart.getDay() === 0 ? -6 : 1 - weekStart.getDay()));

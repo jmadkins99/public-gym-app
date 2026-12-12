@@ -20,13 +20,14 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, HISTORY_ACTIVE, bottomNav, deckIndex, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const BADGE_BG = 'rgba(0, 0, 0, 0)';
 const BADGE_BORDER = 'rgb(212, 175, 55)';
 
 const dayOffset = (days, hour) => {
-    const d = new Date();
+    const d = pinnedDate();
     d.setDate(d.getDate() + days);
     d.setHours(hour, 0, 0, 0);
     return d.toISOString();

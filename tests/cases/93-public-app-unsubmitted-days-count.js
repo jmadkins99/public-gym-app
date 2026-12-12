@@ -32,9 +32,10 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, HISTORY_ACTIVE, bottomNav, goToCardById, logCard, revealCard } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 
 const dayOffset = (days, hour) => {
-    const d = new Date();
+    const d = pinnedDate();
     d.setDate(d.getDate() + days);
     d.setHours(hour, 0, 0, 0);
     return d.toISOString();
