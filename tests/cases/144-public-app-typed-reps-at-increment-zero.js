@@ -29,6 +29,7 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, selectDeckDay, logCard, bottomNav, HISTORY_ACTIVE, historyPress } = require('../lib/deck');
 const { eq, ok } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const ZERO = 'ex-zero';
@@ -36,7 +37,7 @@ const FOUR = 'ex-four';
 const RANGED = 'ex-ranged';
 
 const dayOffset = (days) => {
-    const d = new Date();
+    const d = pinnedDate();
     d.setDate(d.getDate() + days);
     d.setHours(9, 0, 0, 0);
     return d.toISOString();

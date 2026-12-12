@@ -30,12 +30,13 @@ const { goToCard, revealCard, selectDeckDay, logCard, ACTIVE } = require('../lib
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { eq } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { pinnedDate } = require('../lib/clock');
 
 const IDS = { up: 'h-up', top: 'h-top', top2: 'h-top2', edit: 'h-edit', zero: 'h-zero' };
 const NAMES = { up: 'Up Press', top: 'Top Press', top2: 'Top Two', edit: 'Edit Row', zero: 'Zero Curl' };
 const NS = 'gym-local:';
 
-const d = new Date();
+const d = pinnedDate();
 d.setHours(12, 0, 0, 0);
 d.setDate(d.getDate() - 3);
 
