@@ -52,6 +52,7 @@ const path = require('path');
 const vm = require('vm');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { eq, ok } = require('../lib/assert');
+const { pinnedNow, pinnedDate } = require('../lib/clock');
 
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'public-app-other-client-presets.json');
 
@@ -111,6 +112,12 @@ function loadApp({ bump = 0 } = {}) {
             removeItem: (k) => store.delete(k),
         },
         generateUUID: () => 'uuid-' + (++uuid),
+        // The migration reads today's date, so the vm must read the same
+        // pinned instant the rows are seeded from, not the machine's clock.
+        Date: class extends Date {
+            constructor(...args) { super(...(args.length ? args : [pinnedNow()])); }
+            static now() { return pinnedNow(); }
+        },
     };
     vm.createContext(sandbox);
     const src = ['clients.js', 'migrations.jessi.js']
@@ -286,7 +293,7 @@ const FULL_BODY_SCHEDULE = {
 // migrateJessiSplit closes only today's open sessions, so the open session is
 // dated noon today on the clock this case runs on, never a fixed date.
 const noonDaysAgo = (n) => {
-    const d = new Date();
+    const d = pinnedDate();
     d.setHours(12, 0, 0, 0);
     d.setDate(d.getDate() - n);
     return d.toISOString();

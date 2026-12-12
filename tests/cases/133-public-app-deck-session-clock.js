@@ -23,6 +23,7 @@ const { ACTIVE, revealCard, logCard, submitDay } = require('../lib/deck');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { eq } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 
 const ex = (id, name, order) => ({
     id, name, category: 'Push', order, type: 'standard', minReps: 5, maxReps: 8,
@@ -48,7 +49,7 @@ function oneDaySchedule() {
     };
 }
 
-const noon = new Date();
+const noon = pinnedDate();
 noon.setHours(12, 0, 0, 0);
 const NOW = noon.getTime();
 

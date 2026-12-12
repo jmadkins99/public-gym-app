@@ -19,13 +19,14 @@ const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, selectDeckDay } = require('../lib/deck');
 const { eq } = require('../lib/assert');
+const { pinnedDate } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const IDS = { three: 'ex-three', five: 'ex-five', six: 'ex-six' };
 const RUN = { three: 3, five: 5, six: 6 };
 
 const dayOffset = (days) => {
-    const d = new Date();
+    const d = pinnedDate();
     d.setDate(d.getDate() + days);
     d.setHours(9, 0, 0, 0);
     return d.toISOString();

@@ -28,11 +28,22 @@
 const ZONE = 'America/Phoenix';
 const ZONE_OFFSET_HOURS = -7;   // Phoenix never shifts for daylight saving.
 
+// Node's own zone too, so the setHours/getDay a case runs on pinnedDate() mean
+// the same Phoenix day the page sees, whatever zone the machine is in.
+process.env.TZ = ZONE;
+
 // Node and the Chrome it launches read the same machine clock, so an offset
 // taken in Node holds in the page.
+//
+// Installing twice is how a case overrides the default: the launcher installs
+// the default clock on every page, and setNow then moves the same clock to its
+// own instant instead of stacking a second one on top.
 function CLOCK_JS(offsetMs) {
+    if (window.__setClockOffset) { window.__setClockOffset(offsetMs); return; }
     const RealDate = Date;
-    const now = () => RealDate.now() + offsetMs;
+    let offset = offsetMs;
+    window.__setClockOffset = (ms) => { offset = ms; };
+    const now = () => RealDate.now() + offset;
     function FakeDate(...args) {
         if (!new.target) return new RealDate(now()).toString();
         return args.length === 0 ? new RealDate(Math.floor(now())) : new RealDate(...args);
@@ -53,6 +64,24 @@ async function setNow(page, isoString) {
     await page.evaluateOnNewDocument(CLOCK_JS, ms - Date.now());
 }
 
+// The default clock every page starts with: midday Phoenix on the machine's
+// current Phoenix date, so a run that crosses midnight (UTC or Phoenix) never
+// changes what "today" is. TEST_DEFAULT_NOW overrides it for a one-off check,
+// such as running the suite just before midnight.
+const DEFAULT_NOW_ISO = process.env.TEST_DEFAULT_NOW ||
+    (localDate(new Date().toISOString()) + 'T12:00:00-07:00');
+const DEFAULT_OFFSET_MS = Date.parse(DEFAULT_NOW_ISO) - Date.now();
+
+async function pinDefaultClock(page) {
+    await page.emulateTimezone(ZONE);
+    await page.evaluateOnNewDocument(CLOCK_JS, DEFAULT_OFFSET_MS);
+}
+
+// The default clock's "now" in Node, for a case that seeds history relative to
+// now: it must agree with the page, so never read Date.now() for that.
+const pinnedNow = () => Date.now() + DEFAULT_OFFSET_MS;
+const pinnedDate = () => new Date(pinnedNow());
+
 // The Phoenix calendar day of a timestamp, as YYYY-MM-DD. After 17:00 Phoenix
 // the UTC date is already tomorrow, so never compare iso.slice(0, 10).
 function localDate(iso) {
@@ -71,4 +100,4 @@ function daysAgo(now, n) {
     return new Date(Date.UTC(y, m - 1, d - n, 12 - ZONE_OFFSET_HOURS)).toISOString();
 }
 
-module.exports = { setNow, daysAgo, localDate };
+module.exports = { setNow, daysAgo, localDate, pinDefaultClock, pinnedNow, pinnedDate };

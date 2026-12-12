@@ -24,13 +24,14 @@ const { readDeckCard, selectDeckDay } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { eq, ok } = require('../lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { pinnedDate } = require('../lib/clock');
 
 const NS = 'gym-local:';
 const PIN = 'c-flies';      // Chest Flies: pin stack
 const TWO = 'c-legpress';   // Leg Press: two-sided plates
 
 function daysAgo(n) {
-    const d = new Date();
+    const d = pinnedDate();
     d.setHours(12, 0, 0, 0);
     d.setDate(d.getDate() - n);
     return d.toISOString();
