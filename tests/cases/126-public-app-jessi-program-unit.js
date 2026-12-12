@@ -113,7 +113,7 @@ function loadApp({ bump = 0 } = {}) {
         generateUUID: () => 'uuid-' + (++uuid),
     };
     vm.createContext(sandbox);
-    const src = ['clients.js', 'migrations.jessi.js']
+    const src = ['trainingDay.js', 'clients.js', 'migrations.jessi.js']
         .map(f => fs.readFileSync(path.join(PUBLIC_APP_ROOT, 'js', f), 'utf8')).join('\n;\n')
         .replace(/const JESSI_SPLIT_REVISION = (\d+);/, (_, n) => `const JESSI_SPLIT_REVISION = ${Number(n) + bump};`);
     const names = ['getPresetTemplate', 'verifyDoomId', 'migrateJessiSplit', 'isJessiConfig',

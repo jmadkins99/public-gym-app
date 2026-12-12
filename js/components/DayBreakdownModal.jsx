@@ -1,12 +1,10 @@
 
         function DayBreakdownModal({ onClose, workoutHistory, currentDay, getCurrentExercises, getPreviousWorkout, foregroundAt }) {
             // Find today's workout
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = trainingDay();
 
             const todayWorkout = workoutHistory.find(w => {
-                const workoutDate = new Date(w.date);
-                workoutDate.setHours(0, 0, 0, 0);
+                const workoutDate = trainingDay(w.date);
                 const isSameDay = workoutDate.getTime() === today.getTime();
                 const isSameWorkoutDay = w.day === currentDay;
                 return isSameDay && isSameWorkoutDay;
