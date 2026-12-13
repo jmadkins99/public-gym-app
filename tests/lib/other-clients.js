@@ -1,50 +1,23 @@
-// What this test covers
-// ----------------------
-// Nothing done for Jessi reaches anyone else. Every other client — Lexi, Grace
-// (graciepoo), Noah, Shawn, Ian — is installed through the REAL coach-code
-// wizard, then reloaded again and again; self-serve programs are seeded
-// directly. Their saved program and weekday map must never change.
-//
-// Every client except Josh and Jessi runs in local mode, so every local-only
-// code path runs on their phones on every load. Two states per client:
-//
-//   1. As installed today: stamped with `coachPreset`. Three reloads, the
-//      legacy one-shot flags cleared before each (a reset or restored backup
-//      clears them too, so "the flag happens to be set" is no protection).
-//   2. As installed before 27 Aug 2026: the same program with NO stamp, which
-//      is what an older Grace, Lexi, Noah or Shawn install holds. Three more
-//      reloads, flags cleared.
-//
-// Plus self-serve wizard programs, which never carry a stamp, named the way
-// the old one-shots used to match: one day called "Full Body", Anterior/
-// Posterior, Torso/Limbs and Push/Pull/Legs.
-//
-// Before Jessi's Sep 2026 Full Body switch, state 2 was NOT safe: the local
-// one-shots renamed an unstamped Grace's Leg Extensions to Hip Adduction and
-// reordered her day, collapsed an unstamped Ian into one day and then rebuilt
-// him as Jessi's program, deleted Lateral Raises from a self-serve "Full Body"
-// day and collapsed the multi-day self-serve programs. Those one-shots are
-// gone (stubs remain), which is what turns this case green. Test 126 is the
-// in-memory version of the same matrix; test 64 stays as Ian's original guard.
-//
-// To verify this test is real: restore the old body of migrateJessiToFullBody.
-// The unstamped Grace and self-serve Full Body rows fail.
+// Shared body of cases 172-175 (the old case 127): installs other clients
+// through the real coach-code wizard, or seeds self-serve programs, and
+// requires their saved program and weekday map to survive every reload.
+// The cases live apart so their ~42 reloads run in parallel.
 
-const { start } = require('../lib/server');
-const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
-const { seedPublicApp } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
-const { PUBLIC_APP_ROOT } = require('../lib/paths');
+const { start } = require('./server');
+const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('./browser');
+const { seedPublicApp } = require('./state');
+const { eq, ok } = require('./assert');
+const { PUBLIC_APP_ROOT } = require('./paths');
 
 const NS = 'gym-local:';
 
-const CLIENTS = [
-    ['lexi', 'D0O0O0M1'],
-    ['graciepoo', 'D6O9O6M9'],
-    ['noah', 'B1G4RK'],
-    ['shawn', 'D2O9O9M1'],
-    ['ian', 'D2O0O1M7'],
-];
+const CODES = {
+    lexi: 'D0O0O0M1',
+    graciepoo: 'D6O9O6M9',
+    noah: 'B1G4RK',
+    shawn: 'D2O9O9M1',
+    ian: 'D2O0O1M7',
+};
 
 const LEGACY_FLAGS = [
     'jessiAPMigrationApplied',
@@ -122,7 +95,8 @@ function selfServe(dayNames) {
     };
 }
 
-(async () => {
+// Runs the named coach-code clients, then the self-serve programs if asked.
+async function run({ clients = [], withSelfServe = false, pass }) {
     const server = await start({ root: PUBLIC_APP_ROOT });
     const browser = await launch();
     try {
@@ -131,7 +105,8 @@ function selfServe(dayNames) {
         await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
 
         // === Coach-code clients ===========================================
-        for (const [who, code] of CLIENTS) {
+        for (const who of clients) {
+            const code = CODES[who];
             await page.evaluate(() => localStorage.clear());
             await page.reload({ waitUntil: 'networkidle0' });
             await enterCoachCode(page, code);
@@ -156,28 +131,27 @@ function selfServe(dayNames) {
             await reloadsKeep(page, `${who} (unstamped)`, unstamped);
         }
 
-        // === Self-serve programs ============================================
-        const shapes = {
-            'self-serve Full Body': ['Full Body'],
-            'self-serve Anterior/Posterior': ['Anterior', 'Posterior'],
-            'self-serve Torso/Limbs': ['Torso', 'Limbs'],
-            'self-serve Push/Pull/Legs': ['Push', 'Pull', 'Legs'],
-        };
-        for (const [label, dayNames] of Object.entries(shapes)) {
-            await page.evaluate(() => localStorage.clear());
-            await seedPublicApp(page, { ...selfServe(dayNames), workoutHistory: [] });
-            const seeded = await readState(page);
-            await reloadsKeep(page, label, seeded);
+        if (withSelfServe) {
+            const shapes = {
+                'self-serve Full Body': ['Full Body'],
+                'self-serve Anterior/Posterior': ['Anterior', 'Posterior'],
+                'self-serve Torso/Limbs': ['Torso', 'Limbs'],
+                'self-serve Push/Pull/Legs': ['Push', 'Pull', 'Legs'],
+            };
+            for (const [label, dayNames] of Object.entries(shapes)) {
+                await page.evaluate(() => localStorage.clear());
+                await seedPublicApp(page, { ...selfServe(dayNames), workoutHistory: [] });
+                const seeded = await readState(page);
+                await reloadsKeep(page, label, seeded);
+            }
         }
 
         eq(errors, [], 'no console errors');
-        console.log('PASS: every other client and self-serve program survives every reload untouched.');
+        console.log(pass);
     } finally {
         await browser.close();
         await server.stop();
     }
-})().catch(err => {
-    console.error('FAIL:', err.message);
-    if (err.stack) console.error(err.stack);
-    process.exit(1);
-});
+}
+
+module.exports = { run };

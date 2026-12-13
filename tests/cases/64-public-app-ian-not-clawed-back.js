@@ -31,7 +31,7 @@
 // Since Sep 2026 (Jessi's revision 16) those one-shots are retired — empty
 // stubs remain for cached old builds — and migrateJessiSplit refuses any
 // config without Jessi's splitRevision. This case stays as Ian's original
-// guard; test 127 now runs every other client the same way, and test 126
+// guard; tests 172-175 now run every other client the same way, and test 126
 // checks the whole matrix in memory.
 //
 // To verify this test is real: give the `ian` preset in clients.js a

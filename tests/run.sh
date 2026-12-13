@@ -42,10 +42,11 @@ PATTERN="${1:-}"
 ONLY="${TEST_CASES:-}"
 JOBS="${TEST_JOBS:-6}"
 
-# TEST_SHARD=i/n runs every n-th case starting at the i-th (1-based), so n
-# machines can split the suite between them -- CI's matrix does this. Taken
-# round-robin rather than in contiguous blocks because the cases are
-# numbered by age, and a block of neighbours is a block of similar cost.
+# TEST_SHARD=i/n runs the i-th of n slices (1-based), so n machines can split
+# the suite between them -- CI's matrix does this. The slices are balanced by
+# the measured durations in timings.json (see lib/schedule.js); a case missing
+# from that file still runs, with a default weight. Refresh the file with
+# WRITE_TIMINGS=1 bash run.sh (a full, unfiltered run).
 SHARD="${TEST_SHARD:-}"
 if [ -n "$SHARD" ]; then
     SHARD_I="${SHARD%/*}"; SHARD_N="${SHARD#*/}"
@@ -142,20 +143,35 @@ for test in cases/*.js; do
     fi
 done
 
-if [ -n "$SHARD" ]; then
-    S_NAMES=(); S_FILES=()
+# Start order: longest measured case first (lib/schedule.js, from timings.json),
+# so the slow ones don't start last. A shard takes its balanced slice of the
+# cases by duration. Reporting stays in filename order.
+SCHED_ARGS=()
+[ -n "$SHARD" ] && SCHED_ARGS=("$SHARD")
+START=""
+[ "${#NAMES[@]}" -gt 0 ] && START="$(printf '%s\n' "${NAMES[@]}" | node lib/schedule.js "${SCHED_ARGS[@]}")"
+S_NAMES=(); S_FILES=()
+for i in "${!NAMES[@]}"; do
+    case "
+$START
+" in
+        *"
+${NAMES[$i]}
+"*) S_NAMES+=("${NAMES[$i]}"); S_FILES+=("${FILES[$i]}") ;;
+    esac
+done
+NAMES=("${S_NAMES[@]}"); FILES=("${S_FILES[@]}")
+ORDER=()
+while IFS= read -r want; do
     for i in "${!NAMES[@]}"; do
-        if [ $(( i % SHARD_N + 1 )) -eq "$SHARD_I" ]; then
-            S_NAMES+=("${NAMES[$i]}"); S_FILES+=("${FILES[$i]}")
-        fi
+        [ "${NAMES[$i]}" = "$want" ] && ORDER+=("$i")
     done
-    NAMES=("${S_NAMES[@]}"); FILES=("${S_FILES[@]}")
-fi
+done <<< "$START"
 
 TOTAL=${#NAMES[@]}
 
 if [ -n "$SHARD" ]; then
-    echo "Shard $SHARD: every ${SHARD_N}th case, starting at #$SHARD_I"
+    echo "Shard $SHARD: this shard's duration-balanced slice of the cases"
 fi
 if [ "$AFFECTED" = "1" ] && [ -n "$ONLY" ]; then
     echo "Affected: only the cases that read something changed since $(git rev-parse --short "$BASE")"
@@ -177,14 +193,16 @@ echo
 OUTDIR=$(mktemp -d)
 trap 'rm -rf "$OUTDIR"' EXIT
 
-for i in "${!NAMES[@]}"; do
+for i in "${ORDER[@]}"; do
     slot=$(printf '%04d' "$i")
     {
+        started=$SECONDS
         if node -r "$PRELOAD" "${FILES[$i]}" > "$OUTDIR/$slot.log" 2>&1; then
             echo 0 > "$OUTDIR/$slot.code"
         else
             echo 1 > "$OUTDIR/$slot.code"
         fi
+        echo $(( SECONDS - started )) > "$OUTDIR/$slot.sec"
     } &
     # Cap in-flight jobs. `wait -n` returns as soon as any one finishes, so a
     # slow case never blocks the queue behind it.
@@ -233,6 +251,14 @@ fi
 # the commit this run started on. Uncommitted edits were run too; they show up
 # in the next diff anyway, which can only select more, never fewer.
 if [ "$ADVANCE_BASE" = "1" ]; then advance_base; fi
+
+# A full, unfiltered run with WRITE_TIMINGS=1 records each case's seconds.
+if [ "${WRITE_TIMINGS:-}" = "1" ] && [ "$FULL" = "1" ] && [ "$FAIL" = "0" ]; then
+    for i in "${!NAMES[@]}"; do
+        echo "${NAMES[$i]} $(cat "$OUTDIR/$(printf '%04d' "$i").sec")"
+    done | node lib/schedule.js --write
+    echo "Wrote timings.json"
+fi
 
 echo
 echo "================================================"
