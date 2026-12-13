@@ -7,7 +7,8 @@
 // Nothing done for Jessi reaches anyone else. Every other client — Lexi, Grace
 // (graciepoo), Noah, Shawn, Ian — is installed through the REAL coach-code
 // wizard, then reloaded again and again; self-serve programs are seeded
-// directly. Their saved program and weekday map must never change.
+// directly (this case is the self-serve slice, so none of its programs goes
+// through the wizard). Their saved program and weekday map must never change.
 //
 // Every client except Josh and Jessi runs in local mode, so every local-only
 // code path runs on their phones on every load. Two states per client:
@@ -31,8 +32,12 @@
 // gone (stubs remain), which is what turns this case green. Test 126 is the
 // in-memory version of the same matrix; test 64 stays as Ian's original guard.
 //
-// To verify this test is real: restore the old body of migrateJessiToFullBody.
-// The self-serve Full Body row fails.
+// To verify this test is real: put the old Full Body one-shot back. Restore
+// `migrateJessiToFullBody` (last in full at 26220c2^:js/migrations.jessi.js)
+// into js/migrations.jessi.js AND call it after `migrateToNamespacedStorage()`
+// in App.jsx's local-mode load; the body alone changes nothing.
+// The self-serve Full Body row fails (Lateral Raises is deleted and the
+// day reordered).
 
 const { run } = require('../lib/other-clients');
 

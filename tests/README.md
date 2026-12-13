@@ -160,7 +160,8 @@ with Jessi's Sep 2026 Full Body switch (revision 16), and the guard now covers
 self-serve programs through the migrations in memory, stamped and unstamped,
 and pins their presets to `fixtures/public-app-other-client-presets.json`;
 `172`-`175` (the old 127, split so its reloads run in parallel) install each
-through the real coach-code wizard and require their saved program never
+coach client through the real coach-code wizard (self-serve programs are
+seeded directly) and require their saved program never
 changes.
 
 **The Weight Breakdown is for everyone.** It used to be hidden behind an

@@ -33,8 +33,10 @@
 //
 // To verify this is real: drop the `!advancedPrTracking` scope on the
 // whole-number check in App.jsx's logExercise: the advanced-mode 7.5 is
-// refused. The cable stack check has no break of its own here: it passes for
-// any client whose program carries the stamp, and was kept as moved.
+// refused. For the cable stack check, drop the cap in snapToCableStack
+// (plateConfig.js: return `snapped` instead of Math.min(snapped,
+// CABLE_STACK_TOP)): the top card opens at 87.25 lb and 6 reps with a
+// "+2.75 lbs" chip instead of 84.5 lb and 8 reps.
 
 const { run, checkCableStack, checkAdvancedTypedReps } = require('../lib/rep-target');
 
