@@ -15,13 +15,16 @@ gym-tracker's cases.
 cd tests
 bash run.sh                # everything
 bash run.sh --affected     # only the cases your changes can reach (see below)
-bash run.sh 127            # just case 127
+bash run.sh 175            # just case 175
 bash run.sh jessi          # every case with "jessi" in its name
 TEST_JOBS=1 bash run.sh 15 # one at a time
-TEST_SHARD=2/4 bash run.sh # every 4th case from the 2nd: one of CI's four slices
+TEST_SHARD=2/4 bash run.sh # the 2nd of 4 duration-balanced slices: one of CI's four
 ```
 
-Cases run **6 at a time**. Results are reported in filename order however
+Cases run **6 at a time**, longest first (from `timings.json`, seconds per
+case; a case missing from it still runs, with a default weight, and
+`WRITE_TIMINGS=1 bash run.sh` on a full run refreshes the file). Shards are
+balanced by those timings (`lib/schedule.js`). Results are reported in filename order however
 they finish, and each case's output is buffered and printed whole, so a
 failure's diagnostics never interleave with another case's. The argument is a
 substring match on the case name; a filtered run says so in its header and
@@ -156,8 +159,9 @@ with Jessi's Sep 2026 Full Body switch (revision 16), and the guard now covers
 **every** other client: `126` runs Lexi, Grace, Noah, Shawn, Ian and
 self-serve programs through the migrations in memory, stamped and unstamped,
 and pins their presets to `fixtures/public-app-other-client-presets.json`;
-`127` installs each through the real coach-code wizard and requires their
-saved program never changes.
+`172`-`175` (the old 127, split so its reloads run in parallel) install each
+through the real coach-code wizard and require their saved program never
+changes.
 
 **The Weight Breakdown is for everyone.** It used to be hidden behind an
 `exerciseConfig.gympinMode` flag that only Jessi had; that flag, its
@@ -202,6 +206,7 @@ tests/
 ├── README.md          (you are here)
 ├── package.json       (puppeteer-core + the CDN libraries the app loads)
 ├── run.sh             (the runner: filters, --affected, TEST_SHARD)
+├── timings.json       (seconds per case, for ordering and shard balance)
 ├── lib/
 │   ├── assert.js      (eq / ok / contains)
 │   ├── browser.js     (puppeteer launch + page helpers)
@@ -212,6 +217,7 @@ tests/
 │   ├── fakeFirestore.js (in-memory fake `firebase` for the Firestore repo, with held calls)
 │   ├── paths.js       (where the app is: this repo's root)
 │   ├── pill.js        (reads a PR pill as a person or screen reader meets it)
+│   ├── schedule.js    (orders cases by duration and balances the shards)
 │   ├── select.js      (picks the --affected cases)
 │   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)

@@ -41,7 +41,7 @@ A successful `deploy` publishes to GitHub Pages in about 30 seconds.
   Ian and every other client on their next load.
 - Every client except Josh and Jessi runs signed out, in local mode, so local
   code runs on their phones on every load. Tests 126 (unit, every client
-  state) and 127 (every other client installed through the real wizard)
+  state) and 172-175 (every other client installed through the real wizard)
   require their programs never change, and both must stay green.
 - Jessi's program is one table, `JESSI_PROGRAM` in `js/migrations.jessi.js`;
   before changing it, his coach preset or `migrateJessiSplit`, read

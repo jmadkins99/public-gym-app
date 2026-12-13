@@ -63,5 +63,5 @@ The other gym-tracker commits from Jul 1 to Oct 18 are already ported or don't a
 - **Program:** rewrite `JESSI_PROGRAM` as Anterior (day 1) and Posterior (day 2) and bump `JESSI_SPLIT_REVISION` to 20.
 - **Days:** the alternation, day lock and Day toggle replace his all-week day-1 `JESSI_SPLIT_SCHEDULE`.
 - **Rollout:** the migration runs after `repo.loadAll` and saves to his Firestore, so a reload after the deploy reaches all his devices. Not checked: whether an older cached tab on another device could write a lower revision back.
-- **Other clients:** only configs with a numeric `splitRevision` are migrated (tests 126 and 127 guard the rest). Alternation and the day lock touch the day pill and weekday-map code that Ian also uses, so gate them on Jessi.
+- **Other clients:** only configs with a numeric `splitRevision` are migrated (tests 126 and 172-175 guard the rest). Alternation and the day lock touch the day pill and weekday-map code that Ian also uses, so gate them on Jessi.
 - **Switch day:** a session restored on the switch day may land against the wrong roster.

@@ -10,7 +10,7 @@ The public app gets the same features as the personal app. Each app keeps its ow
 
 - **Every client:** E1, F1, F3–F13, F14 (History deck), F15, F16 and F18.
 - **Jessi only:** Josh's Anterior/Posterior program, its alternating-day rules, the Day toggle, the day lock, the Day Breakdown fix (F17, F22) and the Dutch gym cable stack (F20). This code is gated on Jessi, and hardcoded Jessi-only code is acceptable.
-- **Ian and other clients:** their programs are untouched. Tests 126 and 127 must keep passing.
+- **Ian and other clients:** their programs are untouched. Tests 126 and 172-175 must keep passing.
 - **Left out:** the Gympin (F19), the weight page (F23) and the Josh-only program history (F21, beyond what Jessi's new program copies).
 
 ## History deck (F14)
