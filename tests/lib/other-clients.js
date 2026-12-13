@@ -1,0 +1,157 @@
+// Shared body of cases 172-175 (the old case 127): installs other clients
+// through the real coach-code wizard, or seeds self-serve programs, and
+// requires their saved program and weekday map to survive every reload.
+// The cases live apart so their ~42 reloads run in parallel.
+
+const { start } = require('./server');
+const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('./browser');
+const { seedPublicApp } = require('./state');
+const { eq, ok } = require('./assert');
+const { PUBLIC_APP_ROOT } = require('./paths');
+
+const NS = 'gym-local:';
+
+const CODES = {
+    lexi: 'D0O0O0M1',
+    graciepoo: 'D6O9O6M9',
+    noah: 'B1G4RK',
+    shawn: 'D2O9O9M1',
+    ian: 'D2O0O1M7',
+};
+
+const LEGACY_FLAGS = [
+    'jessiAPMigrationApplied',
+    'jessiFullBodyMigrationApplied5', 'jessiFullBodyMigrationApplied4',
+    'jessiFullBodyMigrationApplied3', 'jessiFullBodyMigrationApplied2',
+    'jessiFullBodyMigrationApplied1',
+    'jessiRepsDropdownEnabled', 'jessiGympinEnabled',
+];
+
+async function enterCoachCode(page, code) {
+    await waitFor(page, 'the setup wizard to render',
+        () => Array.from(document.querySelectorAll('button')).some(b => /have a coach/i.test(b.textContent)));
+    await page.evaluate(() => {
+        Array.from(document.querySelectorAll('button')).find(b => /have a coach/i.test(b.textContent)).click();
+    });
+    await waitFor(page, 'the coach-code input to appear', () => !!document.querySelector('input[type="text"]'));
+    const submitted = await page.evaluate((c) => {
+        const input = document.querySelector('input[type="text"]');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(input, c);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const btn = Array.from(document.querySelectorAll('button'))
+            .find(b => !b.disabled && /load|submit|continue|start|next/i.test(b.textContent));
+        if (!btn) return false;
+        btn.click();
+        return true;
+    }, code);
+    ok(submitted, 'entered coach code ' + code);
+    await waitForStorageKey(page, NS, 'gymExerciseConfig');
+}
+
+const readState = (page) => page.evaluate((ns) => ({
+    config: localStorage.getItem(ns + 'gymExerciseConfig'),
+    schedule: localStorage.getItem(ns + 'gymScheduleConfig'),
+}), NS);
+
+const clearFlags = (page) => page.evaluate((ns, flags) => {
+    flags.forEach(f => localStorage.removeItem(ns + f));
+    localStorage.setItem(ns + 'lastBackupReminder', String(Date.now()));
+    localStorage.setItem(ns + 'hasSeenTutorial', 'true');
+}, NS, LEGACY_FLAGS);
+
+async function reloadsKeep(page, label, expected) {
+    for (let pass = 1; pass <= 3; pass++) {
+        await clearFlags(page);
+        await page.reload({ waitUntil: 'networkidle0' });
+        await waitForApp(page);
+        const now = await readState(page);
+        eq(now.config, expected.config, `${label}, reload ${pass}: the program is byte-identical`);
+        eq(now.schedule, expected.schedule, `${label}, reload ${pass}: the weekday map is byte-identical`);
+    }
+    const days = Object.keys(JSON.parse(expected.config).days).length;
+    const pills = await page.evaluate(() => document.querySelectorAll('.day-pill').length);
+    // A one-day program has nothing to switch between, so it shows no toggle.
+    eq(pills, days > 1 ? days : 0, `${label}: one day pill per program day (${days}), none for one day`);
+}
+
+function selfServe(dayNames) {
+    const days = {}; let n = 0;
+    dayNames.forEach((name, i) => {
+        days[i + 1] = [1, 2, 3].map(j => ({ id: `self-${++n}`, name: `${name} Move ${j}`,
+            category: name, typeId: 'standard', sets: 3, minReps: 8, maxReps: 12, order: j - 1 }));
+    });
+    if (dayNames.length === 1 && dayNames[0] === 'Full Body') {
+        days[1] = ['Leg Extensions', 'Lateral Raises', 'Preacher Curls', 'Leg Press', 'Squat']
+            .map((name, j) => ({ id: `self-fb-${j}`, name, category: 'Full Body', typeId: 'standard',
+                sets: 3, minReps: 8, maxReps: 12, order: j }));
+    }
+    return {
+        exerciseConfig: { version: 2, days, categories: dayNames.slice(),
+            prTracking: true, advancedPrTracking: false, minimalistPrTracking: false },
+        schedule: { version: 2, totalWorkoutDays: dayNames.length, scheduleIsExplicit: false,
+            workoutDays: ['Monday', 'Wednesday', 'Friday'].map((d, i) => ({
+                dayOfWeek: d, workoutDayNumber: (i % dayNames.length) + 1 })) },
+    };
+}
+
+// Runs the named coach-code clients, then the self-serve programs if asked.
+async function run({ clients = [], withSelfServe = false, pass }) {
+    const server = await start({ root: PUBLIC_APP_ROOT });
+    const browser = await launch();
+    try {
+        const page = await browser.newPage();
+        const errors = attachConsole(page);
+        await page.goto(server.url + '/index.html', { waitUntil: 'networkidle0' });
+
+        // === Coach-code clients ===========================================
+        for (const who of clients) {
+            const code = CODES[who];
+            await page.evaluate(() => localStorage.clear());
+            await page.reload({ waitUntil: 'networkidle0' });
+            await enterCoachCode(page, code);
+            await waitForApp(page, 12000);
+
+            const installed = await readState(page);
+            ok(installed.config && installed.schedule, `${who}: installed`);
+            eq(JSON.parse(installed.config).coachPreset, who, `${who}: stamped with their preset`);
+            eq(JSON.parse(installed.config).splitRevision, undefined, `${who}: carries no splitRevision`);
+
+            // 1. As installed today.
+            await reloadsKeep(page, who, installed);
+
+            // 2. As installed before the stamp existed.
+            const unstamped = await page.evaluate((ns) => {
+                const cfg = JSON.parse(localStorage.getItem(ns + 'gymExerciseConfig'));
+                delete cfg.coachPreset;
+                localStorage.setItem(ns + 'gymExerciseConfig', JSON.stringify(cfg));
+                return { config: localStorage.getItem(ns + 'gymExerciseConfig'),
+                    schedule: localStorage.getItem(ns + 'gymScheduleConfig') };
+            }, NS);
+            await reloadsKeep(page, `${who} (unstamped)`, unstamped);
+        }
+
+        if (withSelfServe) {
+            const shapes = {
+                'self-serve Full Body': ['Full Body'],
+                'self-serve Anterior/Posterior': ['Anterior', 'Posterior'],
+                'self-serve Torso/Limbs': ['Torso', 'Limbs'],
+                'self-serve Push/Pull/Legs': ['Push', 'Pull', 'Legs'],
+            };
+            for (const [label, dayNames] of Object.entries(shapes)) {
+                await page.evaluate(() => localStorage.clear());
+                await seedPublicApp(page, { ...selfServe(dayNames), workoutHistory: [] });
+                const seeded = await readState(page);
+                await reloadsKeep(page, label, seeded);
+            }
+        }
+
+        eq(errors, [], 'no console errors');
+        console.log(pass);
+    } finally {
+        await browser.close();
+        await server.stop();
+    }
+}
+
+module.exports = { run };

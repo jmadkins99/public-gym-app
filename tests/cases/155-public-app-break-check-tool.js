@@ -8,7 +8,7 @@
 // The tool is driven as a process, the way an agent runs it, against a
 // sandbox: a fixture "app file" (CRLF line endings, a BOM and a non-UTF-8
 // byte, so a lossy rewrite shows) and a fixture tests folder holding a copy
-// of the real run.sh and lib/coverage.js plus tiny fixture cases. Breaking a
+// of the real run.sh, lib/coverage.js and lib/schedule.js plus tiny fixture cases. Breaking a
 // real app file here would break whatever cases run beside this one.
 // Checks:
 //   1. Text that is not in the file is refused, and the file is unchanged.
@@ -61,6 +61,7 @@ function makeSandbox() {
     fs.mkdirSync(path.join(tests, 'node_modules')); // so run.sh skips npm install
     fs.copyFileSync(path.join(TESTS, 'run.sh'), path.join(tests, 'run.sh'));
     fs.copyFileSync(path.join(TESTS, 'lib', 'coverage.js'), path.join(tests, 'lib', 'coverage.js'));
+    fs.copyFileSync(path.join(TESTS, 'lib', 'schedule.js'), path.join(tests, 'lib', 'schedule.js'));
     const app = path.join(root, 'app.js');
     fs.writeFileSync(app, ORIGINAL);
     const appLit = JSON.stringify(app);
