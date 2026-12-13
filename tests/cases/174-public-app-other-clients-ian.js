@@ -31,7 +31,10 @@
 // gone (stubs remain), which is what turns this case green. Test 126 is the
 // in-memory version of the same matrix; test 64 stays as Ian's original guard.
 //
-// To verify this test is real: restore the old body of migrateJessiToFullBody.
+// To verify this test is real: put the old Full Body one-shot back. Restore
+// `migrateJessiToFullBody` (last in full at 26220c2^:js/migrations.jessi.js)
+// into js/migrations.jessi.js AND call it after `migrateToNamespacedStorage()`
+// in App.jsx's local-mode load; the body alone changes nothing.
 // The unstamped Ian row fails (the old body collapsed him into one day).
 
 const { run } = require('../lib/other-clients');

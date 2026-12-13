@@ -5,8 +5,8 @@
 // touched by his code. No browser: this loads public-gym-app's clients.js and
 // migrations.jessi.js into a vm context and drives them directly, so it can
 // afford a wide matrix of client states in well under a second. Test 125 is the
-// same switch through the real UI; test 127 installs every other client
-// through the real wizard.
+// same switch through the real UI; tests 172-175 install every other client
+// (coach clients through the real wizard, self-serve programs seeded).
 //
 // Locks in:
 //   1. Every OTHER client is untouched, in every state. Lexi, Grace

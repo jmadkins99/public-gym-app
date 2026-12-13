@@ -31,10 +31,12 @@
 // gone (stubs remain), which is what turns this case green. Test 126 is the
 // in-memory version of the same matrix; test 64 stays as Ian's original guard.
 //
-// To verify this test is real: restore the old body of migrateJessiToFullBody.
-// The old body left Noah and Shawn alone, so this slice has no break from
-// that history; any new migration that rewrites a stamped or unstamped Noah
-// or Shawn program fails it.
+// To verify this test is real: put the old Full Body one-shot back. Restore
+// `migrateJessiToFullBody` (last in full at 26220c2^:js/migrations.jessi.js)
+// into js/migrations.jessi.js AND call it after `migrateToNamespacedStorage()`
+// in App.jsx's local-mode load; the body alone changes nothing.
+// Also delete its shape gate (`if (!isAP && !isTL && !isFB) return;`) so it
+// rewrites any config: the unstamped Noah row fails.
 
 const { run } = require('../lib/other-clients');
 
