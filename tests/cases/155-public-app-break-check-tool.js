@@ -8,7 +8,7 @@
 // The tool is driven as a process, the way an agent runs it, against a
 // sandbox: a fixture "app file" (CRLF line endings, a BOM and a non-UTF-8
 // byte, so a lossy rewrite shows) and a fixture tests folder holding a copy
-// of the real run.sh, lib/coverage.js and lib/schedule.js plus tiny fixture cases. Breaking a
+// of a run.sh that starts the kit's real runner, plus tiny fixture cases. Breaking a
 // real app file here would break whatever cases run beside this one.
 // Checks:
 //   1. Text that is not in the file is refused, and the file is unchanged.
@@ -59,9 +59,13 @@ function makeSandbox() {
     fs.mkdirSync(path.join(tests, 'lib'), { recursive: true });
     fs.mkdirSync(path.join(tests, 'cases'));
     fs.mkdirSync(path.join(tests, 'node_modules')); // so run.sh skips npm install
-    fs.copyFileSync(path.join(TESTS, 'run.sh'), path.join(tests, 'run.sh'));
-    fs.copyFileSync(path.join(TESTS, 'lib', 'coverage.js'), path.join(tests, 'lib', 'coverage.js'));
-    fs.copyFileSync(path.join(TESTS, 'lib', 'schedule.js'), path.join(tests, 'lib', 'schedule.js'));
+    fs.writeFileSync(path.join(tests, 'package.json'), '{"name":"sandbox","private":true}\n');
+    // The kit's runner, run from the sandbox's cases. Its lock and last-run
+    // folder are the sandbox's own (set in the tool's environment below), or
+    // the nested run would wait forever on the lock the suite running this
+    // case holds.
+    const kitRun = path.join(TESTS, 'node_modules', 'web-test-kit', 'run.sh').replace(/\\/g, '/');
+    fs.writeFileSync(path.join(tests, 'run.sh'), `#!/usr/bin/env bash\ncd "$(dirname "$0")" || exit 1\nexec bash '${kitRun}' "$@"\n`);
     const app = path.join(root, 'app.js');
     fs.writeFileSync(app, ORIGINAL);
     const appLit = JSON.stringify(app);
@@ -92,11 +96,14 @@ function makeSandbox() {
     fs.writeFileSync(path.join(tests, 'cases', '3-already-fails.js'),
         `require('fs').writeFileSync(${JSON.stringify(seen)}, require('fs').readFileSync(${appLit}, 'utf8'));\n` +
         `console.error('fails without any break'); process.exit(1);\n`);
-    return { root, tests, app, seen };
+    const env = Object.assign({}, process.env, {
+        TEST_LOCK_FILE: path.join(root, 'test.lock'), TEST_OUT_DIR: path.join(root, 'last-run'),
+    });
+    return { root, tests, app, seen, env };
 }
 
 function run(sb, args) {
-    const r = spawnSync(process.execPath, [TOOL, '--tests-dir', sb.tests, ...args], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [TOOL, '--tests-dir', sb.tests, ...args], { encoding: 'utf8', env: sb.env });
     return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 }
 
@@ -113,7 +120,7 @@ async function waitForFile(file, label, ms = 20000) {
 async function startHung(sb) {
     for (const m of ['hang-started', 'hang-done']) fs.rmSync(path.join(sb.root, m), { force: true });
     const child = spawn(process.execPath, [TOOL, '--tests-dir', sb.tests, sb.app, 'HANG = 0;', 'HANG = 1;', '2-waits'],
-        { stdio: ['ignore', 'pipe', 'pipe'] });
+        { stdio: ['ignore', 'pipe', 'pipe'], env: sb.env });
     let out = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });

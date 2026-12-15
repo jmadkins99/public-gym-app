@@ -44,9 +44,8 @@ jobs:
         with:
           node-version: 24
 
-      # The full suite, sliced -- never --affected: a fresh runner has no
-      # tests/.coverage map, and CI is the one place that should never trust
-      # a selection.
+      # The full suite, sliced: shard i of n takes every nth case (the kit's
+      # runner deals them round-robin).
       - name: Run tests
         working-directory: tests
         env:
