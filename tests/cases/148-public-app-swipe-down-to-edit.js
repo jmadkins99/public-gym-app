@@ -17,11 +17,11 @@
 // SwipeDeck's onRelease. Phase 1 fails with no form on screen. Pass a fixed
 // `day: 1` in App's quickEdit state and the Day 2 phase fails to save.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { ACTIVE, swipe, selectDeckDay, goToCardById, revealCard, isRevealed, startAnchors } = require('../lib/deck');
 const { seedPublicApp } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';

@@ -23,13 +23,13 @@
 //   5. The per-exercise times are the same either way: the live end moves the
 //      total only.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 function todayAt(hour, min = 0) {
     const d = pinnedDate();

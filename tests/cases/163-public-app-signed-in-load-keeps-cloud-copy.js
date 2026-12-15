@@ -41,14 +41,14 @@
 // Posterior (Tue/Thu/Sat/Sun). Pinned so the case does not depend on the day.
 const TUESDAY = '2026-12-08T12:00:00-07:00';
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitFor, waitForApp } = require('../lib/browser');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { workoutEntry } = require('../lib/state');
 const { installFakeFirestore } = require('../lib/fakeFirestore');
 const { installQuota } = require('../lib/quota');
-const { setNow } = require('../lib/clock');
+const { setNow } = require('web-test-kit/lib/clock');
 const { bottomNav, historyPress, HISTORY_ACTIVE, ACTIVE, setWeightAndOpen, logCard } = require('../lib/deck');
 
 const W = 'publicUsers/u/workouts/';

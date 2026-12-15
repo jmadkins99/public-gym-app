@@ -17,13 +17,13 @@
 //   3. Five seconds on it reads "2m 5s" without any interaction — it ticks.
 //   4. Submit Day: the clock is gone.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { ACTIVE, revealCard, logCard, submitDay } = require('../lib/deck');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { eq } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const ex = (id, name, order) => ({
     id, name, category: 'Push', order, type: 'standard', minReps: 5, maxReps: 8,

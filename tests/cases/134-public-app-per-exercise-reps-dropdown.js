@@ -28,10 +28,10 @@
 // bump and the value assertions fail ("opens on the Rep target" at 10, the
 // bump resetting to 8, a first session starting at min reps).
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule, workoutEntry } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCard, revealCard } = require('../lib/deck');

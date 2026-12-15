@@ -40,7 +40,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { eq, ok, contains } = require('../lib/assert');
+const { eq, ok, contains } = require('web-test-kit/lib/assert');
 
 const TOOL = path.join(__dirname, '..', 'tools', 'break-check.js');
 const TESTS = path.join(__dirname, '..');

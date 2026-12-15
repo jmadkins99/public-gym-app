@@ -2,13 +2,13 @@
 // revealed card, one tracking mode or scenario per case so each deck walk
 // runs in its own browser.
 
-const { start } = require('./server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('./browser');
 const { goToCard, revealCard, selectDeckDay, logCard, ACTIVE } = require('./deck');
 const { seedPublicApp, workoutEntry } = require('./state');
-const { eq } = require('./assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('./paths');
-const { pinnedDate } = require('./clock');
+const { pinnedDate } = require('./default-clock');
 
 const NS = 'gym-local:';
 const IDS = {

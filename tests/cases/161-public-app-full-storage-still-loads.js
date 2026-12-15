@@ -24,13 +24,13 @@
 // `workoutHistory.map(` where `migratedHistory` is built): the load still
 // works and the newest session still shows, so only 2 goes red.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, DEFAULT_NS } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, readHistorySessions } = require('../lib/deck');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const monday = pinnedDate();
 monday.setHours(12, 0, 0, 0);

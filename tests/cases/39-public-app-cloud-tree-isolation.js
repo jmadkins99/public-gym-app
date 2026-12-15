@@ -20,7 +20,7 @@
 // Static source check on purpose — the Firestore paths are unreachable in
 // tests (no creds), so asserting the source is the strongest check available.
 
-const { ok } = require('../lib/assert');
+const { ok } = require('web-test-kit/lib/assert');
 const { publicAppSource } = require('../lib/paths');
 
 const publicApp = publicAppSource();

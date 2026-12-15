@@ -36,7 +36,7 @@ const path = require('path');
 const LIB = path.join(__dirname, '..', 'lib');
 const { launch, waitForApp } = require(path.join(LIB, 'browser'));
 const { seedPublicApp, workoutEntry } = require(path.join(LIB, 'state'));
-const { start } = require(path.join(LIB, 'server'));
+const { start } = require('web-test-kit/lib/server');
 const { PUBLIC_APP_ROOT } = require(path.join(LIB, 'paths'));
 const deck = require(path.join(LIB, 'deck'));
 

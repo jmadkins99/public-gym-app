@@ -28,9 +28,9 @@
 // repo's clearAll, or the `lastSaved.forEach(... batch.delete ...)` line out of
 // the Firestore repo's, and 4 fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { installFakeFirestore } = require('../lib/fakeFirestore');
 

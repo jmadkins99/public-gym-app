@@ -26,13 +26,13 @@
 // Mutation check: put `if (!w.submitted) return false;` back into
 // getPreviousExerciseForPR and Chest Press earns a badge on both surfaces.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, HISTORY_ACTIVE, bottomNav, goToCardById, logCard, revealCard } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const dayOffset = (days, hour) => {
     const d = pinnedDate();

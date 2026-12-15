@@ -27,10 +27,10 @@
 // is only ever as correct as the plate block's copy.
 
 const path = require('path');
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule } = require('../lib/state');
-const { eq, ok, contains } = require('../lib/assert');
+const { eq, ok, contains } = require('web-test-kit/lib/assert');
 
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCard, revealCard } = require('../lib/deck');

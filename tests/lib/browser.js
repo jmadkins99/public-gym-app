@@ -1,101 +1,26 @@
 // Puppeteer wrapper. Centralizes browser launch + page setup so test cases
 // stay focused on the *what*, not the *how*.
 
-const path = require('path');
-const puppeteer = require(path.join(__dirname, '..', 'node_modules', 'puppeteer-core'));
+const kit = require('web-test-kit/lib/browser');
 const { installCdnShim } = require('./cdn');
 const { PILL_JS } = require('./pill');
-const { pinDefaultClock } = require('./clock');
+const { pinDefaultClock, TIME_ZONE } = require('./default-clock');
 
-// Try a few common chrome locations so this works on different boxes.
-// puppeteer-core (unlike puppeteer) never downloads a browser of its own, so
-// one of these has to exist. Set CHROME_PATH to override on an unusual box.
-const CHROME_CANDIDATES = [
-    process.env.CHROME_PATH,
-    // Linux
-    '/usr/bin/google-chrome',
-    // Playwright's browser cache, which is what CI containers usually ship
-    // instead of a system Chrome. A symlink, and statSync follows symlinks.
-    '/opt/pw-browsers/chromium',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    // macOS
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    // Windows. Both Program Files variants plus the per-user install, which is
-    // where Chrome lands when it is installed without admin rights.
-    process.env.ProgramFiles && process.env.ProgramFiles + '\\Google\\Chrome\\Application\\chrome.exe',
-    process.env['ProgramFiles(x86)'] && process.env['ProgramFiles(x86)'] + '\\Google\\Chrome\\Application\\chrome.exe',
-    process.env.LOCALAPPDATA && process.env.LOCALAPPDATA + '\\Google\\Chrome\\Application\\chrome.exe',
-].filter(Boolean);
-
-function findChrome() {
-    const fs = require('fs');
-    for (const p of CHROME_CANDIDATES) {
-        try { if (fs.statSync(p)) return p; } catch (_) {}
-    }
-    throw new Error(
-        'No Chrome found. Set CHROME_PATH, or install Chrome. Tried:\n  ' +
-        CHROME_CANDIDATES.join('\n  '));
-}
-
-async function launch() {
-    // Deliberately NO userDataDir. Puppeteer then creates a fresh temp profile
-    // per launch, which is what keeps concurrent cases from sharing the
-    // `gym-local:` localStorage namespace — run.sh runs several at once. Setting
-    // a fixed userDataDir here (a tempting way to shave launch time) would make
-    // parallel runs silently nondeterministic rather than failing outright.
-    // Cases also land on different ports, so they are different origins too;
-    // that is a second layer, not the one to rely on.
-    const browser = await puppeteer.launch({
-        executablePath: findChrome(),
-        headless: 'new',
-        // --disable-dev-shm-usage: containers default /dev/shm to 64 MB SHARED
-        // across every concurrent Chrome, and renderers crash in ways that read
-        // as random flakes. Costs nothing outside a container.
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-    });
-    // Every case builds its page with browser.newPage(), so wrapping it here
-    // installs the CDN shim suite-wide without touching a single case file.
-    const newPage = browser.newPage.bind(browser);
-    browser.newPage = async (...args) => {
-        const page = await newPage(...args);
+// The kit's browser core, with this app's settings: every page opened through
+// browser.newPage() gets the CDN shim, the PR pill reader and the default
+// clock (the hook does not run for pages made any other way). The kit starts
+// a fresh Chrome profile per launch, or a fresh browser context in the
+// runner's slot Chrome, so concurrent cases never share `gym-local:`
+// localStorage; do not "optimize" that away with a shared userDataDir.
+const { launch, launchChrome, resizeTo } = kit.createBrowser({
+    timeZone: TIME_ZONE,
+    onNewPage: async (page) => {
         await installCdnShim(page);
         await page.evaluateOnNewDocument(PILL_JS);
         await pinDefaultClock(page);
-        return page;
-    };
-    return browser;
-}
-
-// Surfaces page-side errors back to the test process so a silent JS failure
-// in the app shows up as a clear test failure.
-//
-// Chrome reports a generic "Failed to load resource: 404" console error for
-// every 404, with no URL in the message. To filter the harmless favicon
-// 404, we also watch the network layer and ignore any 404 console error
-// that lines up (timing-wise) with a favicon.ico request failure.
-function attachConsole(page) {
-    const errors = [];
-    let faviconFailed = false;
-
-    page.on('pageerror', err => errors.push(`[pageerror] ${err.message}`));
-    page.on('response', resp => {
-        if (resp.status() === 404 && resp.url().endsWith('/favicon.ico')) {
-            faviconFailed = true;
-        }
-    });
-    page.on('console', msg => {
-        if (msg.type() !== 'error') return;
-        const text = msg.text();
-        // Swallow the matching favicon 404 console error.
-        if (faviconFailed && /Failed to load resource.*404/i.test(text)) {
-            faviconFailed = false;
-            return;
-        }
-        errors.push(`[console.error] ${text}`);
-    });
-    return errors;
-}
+    },
+});
+const { attachConsole, waitFor } = kit;
 
 // Waits for the workout screen to render, which is our signal that React has
 // finished hydrating.
@@ -179,25 +104,6 @@ async function readCards(page) {
     });
 }
 
-// Wait for something to become true in the page, instead of sleeping a fixed
-// amount and hoping.
-//
-// A fixed sleep is a bet on how fast the machine is. Too short and the case
-// fails spuriously; too long and every run pays for the worst case forever.
-// Both halves of that bet got worse when run.sh started running six cases at
-// once, because the machine is now busier exactly when a case is waiting.
-//
-// `label` is not decoration: when this throws, it is the only thing that says
-// what the test was waiting for. "timed out waiting for the coach-code config
-// to be written" is a bug report; "waitForFunction timed out" is a puzzle.
-async function waitFor(page, label, fn, ...args) {
-    try {
-        await page.waitForFunction(fn, { timeout: 20000, polling: 50 }, ...args);
-    } catch (err) {
-        throw new Error(`timed out after 20s waiting for ${label}`);
-    }
-}
-
 // The two conditions almost every case waits on.
 const waitForStorageKey = (page, ns, key) =>
     waitFor(page, `${key} to appear in localStorage`,
@@ -207,5 +113,5 @@ const waitForCards = (page) =>
     waitFor(page, 'exercise cards to render',
         () => document.querySelectorAll('.exercise-card').length > 0);
 
-module.exports = { launch, attachConsole, waitForApp, readCards, selectDayType,
+module.exports = { launch, launchChrome, resizeTo, attachConsole, waitForApp, readCards, selectDayType,
                    waitFor, waitForStorageKey, waitForCards };

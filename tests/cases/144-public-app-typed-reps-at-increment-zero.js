@@ -23,13 +23,13 @@
 // reps plus one, 13) and assertion 1's value fails; show the +N lbs chip or
 // drop the +1 rep chip at 0 and the chip assertions fail.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, selectDeckDay, logCard, bottomNav, HISTORY_ACTIVE, historyPress } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const ZERO = 'ex-zero';

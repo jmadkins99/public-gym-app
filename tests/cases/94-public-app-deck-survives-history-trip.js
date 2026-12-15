@@ -26,7 +26,7 @@
 // survived visually but re-stamped its clock would be worse than the bug: the
 // deck would look right and every duration through it would be short.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
@@ -34,7 +34,7 @@ const {
     bottomNav, deckIndex, activeName, isRevealed, revealCard,
     selectDeckDay, startAnchors, stepTo, swipe,
 } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 const NS = 'gym-local:';
 
