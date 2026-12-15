@@ -137,8 +137,9 @@ restores from. Its header documents the rest, including line endings.
 ## CI
 
 `.github/workflows/tests.yml` runs the full suite on every branch push, split
-four ways with `TEST_SHARD`, and the "protect main" ruleset will not merge a
-PR until that run is green on a branch that is up to date with `main`. That
+four ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
+pinned to the same tag as the package), and the "protect main" ruleset will
+not merge a PR until its `kit / test` check is green on a branch that is up to date with `main`. That
 is the gate; there is no pre-push hook. The merge push to `main` skips the
 shards (it is exactly the tested code) and deploys Pages.
 
@@ -149,12 +150,12 @@ that ships a file under `js/` or `css/` raises it, or clients keep a cached
 copy. web-test-kit's `cache-bust.sh` enforces both, and its own self-test
 covers the parser:
 
-- **The `?v= bump` job in CI** runs `bash node_modules/web-test-kit/cache-bust.sh`
+- **The `?v= bump` job in CI** (inside `kit`) runs `bash node_modules/web-test-kit/cache-bust.sh`
   from `tests/`. It fails when the local `?v=` values differ or one is missing,
   and when the branch changes a file under `js/` or `css/` (committed,
   uncommitted or untracked) but `index.html`'s `?v=` is not higher than
   `origin/main`'s. A branch that changes only `index.html`, tests or docs needs
-  no bump. The `test` check needs this job, and it is skipped on the merge
+  no bump. The `kit / test` check needs this job, and it is skipped on the merge
   push to `main` like the shards (`deploy` still runs). Run it locally the same
   way; the bump check is skipped on `main`.
 
