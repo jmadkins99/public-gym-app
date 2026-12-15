@@ -14,31 +14,49 @@ gym-tracker's cases.
 ```bash
 cd tests
 bash run.sh                # everything
-bash run.sh --affected     # only the cases your changes can reach (see below)
 bash run.sh 175            # just case 175
-bash run.sh jessi          # every case with "jessi" in its name
+bash run.sh 175 jessi      # every case whose name contains 175 or jessi
 TEST_JOBS=1 bash run.sh 15 # one at a time
-TEST_SHARD=2/4 bash run.sh # the 2nd of 4 duration-balanced slices: one of CI's four
+TEST_SHARD=2/4 bash run.sh # every 4th case from the 2nd: one of CI's four
 ```
 
-Cases run **6 at a time**, longest first (from `timings.json`, seconds per
-case; a case missing from it still runs, with a default weight, and
-`WRITE_TIMINGS=1 bash run.sh` on a full run refreshes the file). Shards are
-balanced by those timings (`lib/schedule.js`). Results are reported in filename order however
-they finish, and each case's output is buffered and printed whole, so a
-failure's diagnostics never interleave with another case's. The argument is a
-substring match on the case name; a filtered run says so in its header and
-footer, so it can't be mistaken for a full one.
+**Where the runner comes from.** The runner, the machine-wide test lock, the
+runner self-test and the shared helpers come from
+[`web-test-kit`](https://github.com/jmadkins99/web-test-kit), pinned in
+`tests/package.json`. Never edit them under `node_modules`: fix them in the
+kit repo, tag a release and bump the pin here, as
+`workflow/docs/web-apps/changing-the-test-kit.md` says. `run.sh` here is a thin
+script that starts the kit's runner (and reinstalls the kit when the installed
+version is not the pinned tag), and `test-kit.config.sh` holds this app's
+settings (lock name, 6 jobs, `America/Phoenix`). The kit's README documents
+the config file, the lock convention and the runner. Its CI runs the runner
+self-test, so this repo's CI does not.
 
-`--affected` reads the map in `.coverage/` (rebuilt by every run from what
-each case actually reads, never by hand) and runs only the cases that read a
-file changed since `.coverage/_base`. It falls back to the full suite whenever
-it can't vouch for a change: a `tests/` edit, a file no case reads, or no map
-yet. It is the everyday check before a commit.
+Cases run **6 at a time**, one per job slot, and each slot keeps one Chrome
+for the whole run; a case works in a fresh browser context of its own. A case
+that runs longer than 120 seconds (`TEST_CASE_TIMEOUT=n`) is killed. After the
+parallel pass every failed case runs once more, alone; a case that passes only
+on retry is reported **FLAKY** (the run still passes), and only a case that
+fails twice fails it. Look into a FLAKY case rather than ignoring it. Shards
+are dealt round-robin: shard i of n takes every nth case starting at the i-th.
+Results are reported in filename order however they finish, and each case's
+output is buffered and printed whole, so a failure's diagnostics never
+interleave with another case's.
 
-Read a failing case's log where the run prints it inline, at the end under
-its name. Never rerun the suite to see output, and never pipe a run through
-`tail` or `head`: redirect it to a file instead.
+Each argument is a substring match on the case name, and several
+(`bash run.sh 111 136`) run every case any of them matches, each once. A
+filtered run names its filters in its header and footer, so it can't be
+mistaken for a full one.
+
+**Machine-wide lock.** Only one run at a time on the machine, across every web
+app that uses the kit: a run that finds the lock held says who holds it and
+waits. The kit's README has the convention.
+
+**Last-run folder.** Every run that gets past the settings checks replaces
+`tests/.last-run/` (git-ignored) at its start, with one `<case>.log` per case
+run and a `summary.txt`. Read a failure with `cat .last-run/<case>.log`, never
+by rerunning, and never pipe a run through `tail` or `head`: redirect it to a
+file instead.
 
 A full local `bash run.sh` is optional, since the CI shards run the full
 suite and are the gate before merge.
@@ -182,7 +200,7 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 
 1. Create `cases/NNN-public-app-something-meaningful.js`, using an existing
    case as a template. Pick a number no file in `cases/` uses: `run.sh`
-   refuses to start, in every mode (filtered, `TEST_SHARD`, `--affected`,
+   refuses to start, in every mode (filtered, `TEST_SHARD`,
    `TEST_CASES`), when two files share a number, and lists each file
    involved. Parallel branches can pick the same "next free" number, so
    expect this on a merge, and renumber one of them.
@@ -207,19 +225,16 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 tests/
 ├── README.md          (you are here)
 ├── package.json       (puppeteer-core, the CDN libraries the app loads and web-test-kit)
-├── run.sh             (the runner: filters, --affected, TEST_SHARD)
-├── timings.json       (seconds per case, for ordering and shard balance)
+├── run.sh             (starts web-test-kit's runner)
+├── test-kit.config.sh (the runner's settings for this app)
 ├── lib/
 │   ├── browser.js     (the kit's browser core with this app's settings, plus the workout-screen helpers)
 │   ├── cdn.js         (serves the CDN libraries from node_modules)
-│   ├── coverage.js    (records what each case reads, for --affected)
 │   ├── default-clock.js (the Phoenix zone and the midday default clock every page starts with)
 │   ├── deck.js        (swipe-deck navigation helpers)
 │   ├── fakeFirestore.js (in-memory fake `firebase` for the Firestore repo, with held calls)
 │   ├── paths.js       (where the app is: this repo's root)
 │   ├── pill.js        (reads a PR pill as a person or screen reader meets it)
-│   ├── schedule.js    (orders cases by duration and balances the shards)
-│   ├── select.js      (picks the --affected cases)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
 ├── tools/             (screens.js: Screenshot check; break-check.js: deliberate break check; not cases)
 ├── cases/             (each file is one test; runs independently)

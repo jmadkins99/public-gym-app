@@ -423,9 +423,10 @@ Key public-side facts the notes below rely on:
 
 ## Test suite, runner and CI
 
-Public's tests/run.sh is the copy from about Oct 24, which predates
-gym-tracker #19. It still has `--affected` and lib/coverage.js, which
-gym-tracker retired in #47.
+Public's tests/run.sh was the copy from about Oct 24, which predated
+gym-tracker #19, with a changed-files case selection that
+gym-tracker retired in #47. Public now runs on web-test-kit's runner, which
+brings T1 and T4 (web-test-kit ticket 08).
 
 ### T1 - Per-case timeout and one retry
 - **Commits:** gym-tracker 0123fd5 (#19)
@@ -476,7 +477,7 @@ gym-tracker retired in #47.
   - FLAKY reporting.
   - A guard on empty or unknown `TEST_CASES`.
   - A machine-wide test lock shared with kanban.
-  - Retires `--affected` and coverage.
+  - Retires the changed-files case selection.
   - Adds check-runner.sh, a runner self-test, and later strict `TEST_SHARD`
     and `TEST_JOBS` parsing, generation-based takeover claims and
     `TEST_LOCK_TMP`.
@@ -567,7 +568,7 @@ Revision, workout day number).
 | weekday-map day choice (`gymScheduleConfig`), `currentDay` numbers | `activeDayType` ids with alternation, `todayOnlyStorage`, day lock | #24 (F18, F22) |
 | `repsFloor` stamp | `repMin`/`repMax`/`noRange` stamps | public #2 vs gym-tracker #4 and #33 |
 | none | weight/, js/weight/, js/components/weight/ | personal (F23) |
-| tests: `--affected` and coverage.js, 6 jobs, no lock, no guardrails | tests: lock, .last-run, FLAKY, guardrails, 8 jobs, per-slot Chrome | T1-T5 |
+| tests: changed-files selection, 6 jobs, no lock, no guardrails | tests: lock, .last-run, FLAKY, guardrails, 8 jobs, per-slot Chrome | T1-T5 |
 
 ## Changes in public that gym-tracker lacks
 - **The reps dropdown fallback chain** (public #2: exercise range, then the

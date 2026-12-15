@@ -24,10 +24,10 @@ can bypass.
 
 ## Tests
 
-Run and CI mechanics are in `tests/README.md`. This runner has no
-`tests/.last-run/`, FLAKY retry, `check-runner.sh` or machine-wide test lock
-until Spec 2 (T1–T6 in `docs/port/catalog.md`) brings them over from
-gym-tracker and rewrites this section.
+Run and CI mechanics are in `tests/README.md`. The runner is web-test-kit's
+(pinned in `tests/package.json`; `tests/run.sh` only starts it), so it takes
+the machine-wide test lock, retries a failed case once and reports FLAKY, and
+writes `tests/.last-run/`. Read a failure there, never by rerunning.
 
 ## CI
 
