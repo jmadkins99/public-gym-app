@@ -42,8 +42,6 @@
   "162-public-app-legacy-schedule-namespaced": 12,
   "163-public-app-signed-in-load-keeps-cloud-copy": 16,
   "164-public-app-reset-keeps-a-later-save-in-the-mirror": 3,
-  "165-public-app-cache-bust-version-is-uniform": 0,
-  "167-assert-eq-ignores-key-order": 0,
   "168-public-app-namespace-migration-runs-once": 32,
   "169-public-app-smoother-swipes": 9,
   "170-public-app-full-device-keeps-old-history": 6,

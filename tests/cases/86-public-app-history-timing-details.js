@@ -25,11 +25,11 @@
 //      old stopwatch button is gone.
 //
 const path = require('path');
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
 

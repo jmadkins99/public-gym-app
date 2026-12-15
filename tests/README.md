@@ -49,15 +49,15 @@ Fresh checkout or worktree: `npm install --no-package-lock` in `tests/`. The
 lockfile is ignored, so `npm ci` fails there.
 
 **Waiting.** Cases wait for conditions, not clocks — `waitForApp`,
-`waitForStorageKey` and `waitFor` in `lib/browser.js`. When you add a case,
+`waitForStorageKey` and `waitFor` (the kit's, re-exported by `lib/browser.js`). When you add a case,
 wait for the thing you actually need and give `waitFor` a label, because that
 label is the entire error message when it times out.
 
 ### Requirements
 
 - **Chrome or Chromium.** `puppeteer-core` never downloads a browser of its
-  own. `lib/browser.js` checks the usual system paths plus Playwright's cache
-  at `/opt/pw-browsers/chromium`; set `CHROME_PATH` if yours is elsewhere.
+  own. web-test-kit's launcher checks the usual system paths plus Playwright's
+  cache at `/opt/pw-browsers/chromium`; set `CHROME_PATH` if yours is elsewhere.
 - **No network at run time.** React, ReactDOM and `@babel/standalone` come
   from `tests/node_modules` — see below.
 
@@ -127,18 +127,18 @@ shards (it is exactly the tested code) and deploys Pages.
 ### The `?v=` cache-bust checks
 
 Every local URL in `index.html` carries the same `?v=` integer, and a branch
-that ships an app file raises it, or clients keep a cached copy. Two checks
-enforce that:
+that ships a file under `js/` or `css/` raises it, or clients keep a cached
+copy. web-test-kit's `cache-bust.sh` enforces both, and its own self-test
+covers the parser:
 
-- **Case 165** (a unit case) fails when the local `?v=` values in
-  `index.html` are not all the same integer, and names the values it found.
-- **The `?v= bump` job in CI** runs `node tests/tools/check-cache-bust.js
-  origin/main HEAD` and fails when the branch changes a file under `js/` or
-  `css/`, or `index.html`, but `index.html`'s `?v=` is not higher than
-  `main`'s. A branch that changes only tests or docs passes with no bump. The
-  `test` check needs this job, and it is skipped on the merge push to `main`
-  like the shards (`deploy` still runs). Run the tool locally with any two
-  refs, e.g. `node tests/tools/check-cache-bust.js main HEAD`.
+- **The `?v= bump` job in CI** runs `bash node_modules/web-test-kit/cache-bust.sh`
+  from `tests/`. It fails when the local `?v=` values differ or one is missing,
+  and when the branch changes a file under `js/` or `css/` (committed,
+  uncommitted or untracked) but `index.html`'s `?v=` is not higher than
+  `origin/main`'s. A branch that changes only `index.html`, tests or docs needs
+  no bump. The `test` check needs this job, and it is skipped on the merge
+  push to `main` like the shards (`deploy` still runs). Run it locally the same
+  way; the bump check is skipped on `main`.
 
 ## What each test covers
 
@@ -193,7 +193,8 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
    there. A case that drives the Firestore repo uses the shared fake in
    `lib/fakeFirestore.js` (its header documents the API, including holding
    a read or write open), never a fake of its own.
-4. Assert with `lib/assert.js` (`eq`, `ok`, `contains`), each with a message
+4. Assert with web-test-kit's `lib/assert.js` (`eq`, `ok`, `contains`;
+   `require('web-test-kit/lib/assert')`), each with a message
    that reads like a sentence.
 5. Run it: `node cases/NNN-….js`, then **mutation-test it**: break the code it
    protects, confirm it fails, revert. `tools/break-check.js` does all three
@@ -205,28 +206,36 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 ```
 tests/
 ├── README.md          (you are here)
-├── package.json       (puppeteer-core + the CDN libraries the app loads)
+├── package.json       (puppeteer-core, the CDN libraries the app loads and web-test-kit)
 ├── run.sh             (the runner: filters, --affected, TEST_SHARD)
 ├── timings.json       (seconds per case, for ordering and shard balance)
 ├── lib/
-│   ├── assert.js      (eq / ok / contains)
-│   ├── browser.js     (puppeteer launch + page helpers)
+│   ├── browser.js     (the kit's browser core with this app's settings, plus the workout-screen helpers)
 │   ├── cdn.js         (serves the CDN libraries from node_modules)
-│   ├── clock.js       (pins the page clock and time zone, Phoenix date helpers)
 │   ├── coverage.js    (records what each case reads, for --affected)
+│   ├── default-clock.js (the Phoenix zone and the midday default clock every page starts with)
 │   ├── deck.js        (swipe-deck navigation helpers)
 │   ├── fakeFirestore.js (in-memory fake `firebase` for the Firestore repo, with held calls)
 │   ├── paths.js       (where the app is: this repo's root)
 │   ├── pill.js        (reads a PR pill as a person or screen reader meets it)
 │   ├── schedule.js    (orders cases by duration and balances the shards)
 │   ├── select.js      (picks the --affected cases)
-│   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
 ├── tools/             (screens.js: Screenshot check; break-check.js: deliberate break check; not cases)
 ├── cases/             (each file is one test; runs independently)
 └── fixtures/          (other clients' presets, for 126)
 ```
 
-The helpers started as copies of gym-tracker's and have since been trimmed to
-what these cases use, so a fix to a shared helper may need making in both
-repos.
+The browser, server, clock and assert helpers (and the cache-bust check) come
+from web-test-kit, pinned in `package.json`: `web-test-kit/lib/server`,
+`web-test-kit/lib/assert` and `web-test-kit/lib/clock` (`setNow`, `daysAgo`,
+`localDate`) are required directly, and `lib/browser.js` builds on
+`web-test-kit/lib/browser`. A fix to one of those is made in the kit, as
+`workflow/docs/web-apps/changing-the-test-kit.md` says.
+
+The gym-specific helpers (`deck.js`, `state.js`, `fakeFirestore.js`, `pill.js`)
+started as copies of gym-tracker's and are app-specific copies that drift from
+gym-tracker's on purpose, so a fix to one may be needed in both repos, and
+neither has to match the other. This suite's `eq` is the kit's, which compares
+in key order; a case that must ignore key order sorts the keys itself, as case
+135 does.

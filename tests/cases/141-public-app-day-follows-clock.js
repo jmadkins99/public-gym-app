@@ -14,13 +14,13 @@
 // To verify this test is real: delete the `today` state (the visibilitychange
 // listener) in App.jsx. (1) fails. Delete the history-follow effect. (3) fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { goToCardById, revealCard, isRevealed, startAnchors, selectDeckDay, afterRender } = require('../lib/deck');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 const NS = 'gym-local:';
 const ROSTER = { 1: ['a1', 'a2', 'a3'], 2: ['p1', 'p2', 'p3'] };

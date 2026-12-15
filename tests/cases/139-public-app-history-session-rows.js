@@ -18,13 +18,13 @@
 // roster (drop the "every stored id belongs to that day" check) and the
 // non-fitting session loses its stored rows, so the second case fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, readHistorySessions, historyPress, HISTORY_ACTIVE } = require('../lib/deck');
-const { eq } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const dayOffset = (days, hour) => {
     const d = pinnedDate();

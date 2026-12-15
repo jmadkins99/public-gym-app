@@ -14,11 +14,11 @@
 // To verify this test is real: drop the `editingExercise` filter on the rows,
 // or remove the `.kb-open .card-open-hint` rule; the matching assertion fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { selectDeckDay, goToCardById, revealCard } = require('../lib/deck');
 const { seedPublicApp } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';

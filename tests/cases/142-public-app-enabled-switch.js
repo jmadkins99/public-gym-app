@@ -17,13 +17,13 @@
 // To verify this test is real: make getCurrentExercises ignore `enabled`, or
 // drop the filter from getSessionRows; the matching assertion fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { stepTo, selectDeckDay, readDeckNames, deckPosition, bottomNav, logCardById, HISTORY_ACTIVE, historyPress, readHistorySessions } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 

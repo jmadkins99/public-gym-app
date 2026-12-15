@@ -31,14 +31,14 @@
 // yesterday's anchor, which (5) says is not resumed, so the deck came back on
 // card one (CI, ticket #47).
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { goToCardById, revealCard, isRevealed, logCard, logCardById, deckPosition,
         startAnchors, selectDeckDay } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { setNow, daysAgo, localDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { setNow, daysAgo, localDate } = require('web-test-kit/lib/clock');
 
 const NS = 'gym-local:';
 const NOW = '2026-11-25T12:00:00-07:00';
@@ -97,7 +97,11 @@ const todayRecord = (page, day) => page.evaluate((ns, day) => {
     return h.find(w => new Date(w.date).toDateString() === today && w.day === day) || null;
 }, NS, day);
 
+// The kit's clock starts over at the pinned instant on every page load, so a
+// reload would put the time before the stamps the page made earlier. Re-pin
+// it to the page's own time first, so the clock carries on across the reload.
 async function reload(page) {
+    await setNow(page, await page.evaluate(() => new Date().toISOString()));
     await page.reload({ waitUntil: 'networkidle0' });
     await waitForApp(page);
     await new Promise(r => setTimeout(r, 300));

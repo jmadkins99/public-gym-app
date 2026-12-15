@@ -23,12 +23,12 @@
 // To verify this test is real: make migrateJessiSplit always return a
 // schedule. (2) and (3) fail with the map rewritten.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { readDeckNames } = require('../lib/deck');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 
 const NS = 'gym-local:';

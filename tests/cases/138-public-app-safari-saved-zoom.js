@@ -12,9 +12,9 @@
 //
 // Mutation to try: delete the correcting script from index.html. Case 1 fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch } = require('../lib/browser');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 async function contentFor(browser, server, { touch, layoutWidth }) {

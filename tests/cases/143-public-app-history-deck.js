@@ -28,11 +28,11 @@
 // session per date (a Map overwrite) and 3 fails; take the date from
 // `workout.week` and 2 fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
-const { setNow } = require('../lib/clock');
+const { setNow } = require('web-test-kit/lib/clock');
 const { seedPublicApp, jessiDefaultSchedule, DEFAULT_NS } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { bottomNav, swipe, historyPress, historyShown, HISTORY_ACTIVE } = require('../lib/deck');
 

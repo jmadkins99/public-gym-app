@@ -25,13 +25,13 @@
 // stack raise 84.5, or give it a chip there, and the at-the-top assertions
 // fail (no weight carry, no tag, control keeps exactly +2.5 lbs).
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { readDeckCard, selectDeckDay } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const TARGET = 'c-flies';

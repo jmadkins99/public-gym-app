@@ -28,13 +28,13 @@
 // fails. Check the pick before the lock in jessiPickDay, and (2) fails. Drop
 // the setCurrentDay after Submit Day, and (3) stays on Anterior.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, logCard, submitDay } = require('../lib/deck');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 // Fill a card's weight and reps (the way a thumb would) before LOG.
 async function enterSet(page, id, weight, reps) {

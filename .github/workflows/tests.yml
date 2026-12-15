@@ -53,9 +53,10 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bash run.sh
 
-  # A branch that changes an app file (js/, css/, index.html) must raise
-  # index.html's ?v= above main's, or clients keep a cached copy. Skipped on
-  # the merge push to main like the shards. See tests/tools/check-cache-bust.js.
+  # A branch that changes a file under js/ or css/ must raise index.html's ?v=
+  # above main's, or clients keep a cached copy; and every local ?v= in
+  # index.html must be the same number. web-test-kit's cache-bust.sh checks
+  # both. Skipped on the merge push to main like the shards.
   cache-bust:
     name: "?v= bump"
     if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
@@ -63,11 +64,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # the merge-base with main needs the history
+          fetch-depth: 0 # the merge-base with origin/main needs the history
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: node tests/tools/check-cache-bust.js origin/main HEAD
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm install --silent --no-audit --no-fund
+      - working-directory: tests
+        run: bash node_modules/web-test-kit/cache-bust.sh
 
   # The one check the "protect main" ruleset requires, so the shard count can
   # change without touching the ruleset. `always()` because a job skipped
