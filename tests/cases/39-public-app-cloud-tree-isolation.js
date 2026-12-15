@@ -25,7 +25,7 @@ const { publicAppSource } = require('../lib/paths');
 
 const publicApp = publicAppSource();
 
-ok(publicApp.includes(".collection('publicUsersX')"),
+ok(publicApp.includes(".collection('publicUsers')"),
     "the public app roots its cloud data at collection('publicUsers')");
 ok(!publicApp.includes(".collection('users')"),
     "the public app must never reference the personal collection('users') tree");
