@@ -459,8 +459,9 @@ brings T1 and T4 (web-test-kit ticket 08).
 - **What it does:** CI fails on a changed asset without a new `?v=`, on new
   DOM clicks or fixed sleeps in cases, and on UTC-date slicing. The suite runs
   in Phoenix time.
-- **Status in public:** missing. Public has `waitFor`, but no `tap`,
-  `setNow`, TZ pin or guardrail job.
+- **Status in public:** done through web-test-kit: the Phoenix time zone pin,
+  `setNow` and the `?v=` cache-bust check come from the kit, and the kit's
+  shared CI workflow runs the checks.
 - **Category:** (d)
 - **Porting notes:**
   - The cache-bust check is valuable for public (clients on stale caches).
@@ -481,13 +482,12 @@ brings T1 and T4 (web-test-kit ticket 08).
   - Adds check-runner.sh, a runner self-test, and later strict `TEST_SHARD`
     and `TEST_JOBS` parsing, generation-based takeover claims and
     `TEST_LOCK_TMP`.
-- **Status in public:** missing.
+- **Status in public:** done. Public runs web-test-kit's runner (pinned in
+  `tests/package.json`; `tests/run.sh` only starts it), which has the
+  machine-wide lock, `.last-run/`, FLAKY reporting and per-slot Chrome.
 - **Category:** (d)
 - **Porting notes:**
-  - Copy run.sh, check-runner.sh, lib/browser.js and the tests README section.
-  - The lock currently covers gym-tracker and kanban only, so a public run can
-    overlap a gym-tracker run on the same machine. Copying the runner closes
-    that.
+  - Nothing left to port; the runner mechanics are in `tests/README.md`.
 - **Size:** L (mostly copy)
 
 ### T5 - Case migration to `tap()` and `waitFor()`, plus shared helpers
@@ -501,11 +501,9 @@ brings T1 and T4 (web-test-kit ticket 08).
   public's 37 cases would need their own migration.
 - **Category:** (d)
 - **Porting notes:** do it only after T3 and T4. `readHistoryCard` depends on
-  F14. Public already has `tests/lib/clock.js` (PR #6) with the same
-  `setNow`, `daysAgo` and `localDate`, but public's runner doesn't set TZ
-  for Node, so its `setNow` also calls `page.emulateTimezone` and its date
-  helpers work in Phoenix through Intl. Keep both until T1 sets TZ in
-  run.sh; copying gym-tracker's file over it first breaks case 135.
+  F14. Public gets `setNow`, `daysAgo` and `localDate` from
+  `web-test-kit/lib/clock`, and the kit's `createBrowser` pins the Phoenix
+  time zone.
 - **Public-only helpers to add (from the #8 retro):** case 136 copied these
   for lack of shared ones. Add to `tests/lib/`: a seed that leaves
   `gymSetupCompleted` unset (`seedPublicApp` always sets it); an Import
@@ -568,7 +566,7 @@ Revision, workout day number).
 | weekday-map day choice (`gymScheduleConfig`), `currentDay` numbers | `activeDayType` ids with alternation, `todayOnlyStorage`, day lock | #24 (F18, F22) |
 | `repsFloor` stamp | `repMin`/`repMax`/`noRange` stamps | public #2 vs gym-tracker #4 and #33 |
 | none | weight/, js/weight/, js/components/weight/ | personal (F23) |
-| tests: changed-files selection, 6 jobs, no lock, no guardrails | tests: lock, .last-run, FLAKY, guardrails, 8 jobs, per-slot Chrome | T1-T5 |
+| tests: web-test-kit runner (lock, .last-run, FLAKY, per-slot Chrome), guardrails | tests: lock, .last-run, FLAKY, guardrails, 8 jobs, per-slot Chrome | T1-T5 |
 
 ## Changes in public that gym-tracker lacks
 - **The reps dropdown fallback chain** (public #2: exercise range, then the

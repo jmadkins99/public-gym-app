@@ -24,10 +24,8 @@ can bypass.
 
 ## Tests
 
-Run and CI mechanics are in `tests/README.md`. The runner is web-test-kit's
-(pinned in `tests/package.json`; `tests/run.sh` only starts it), so it takes
-the machine-wide test lock, retries a failed case once and reports FLAKY, and
-writes `tests/.last-run/`. Read a failure there, never by rerunning.
+Run and CI mechanics are in `tests/README.md`. The runner is web-test-kit's,
+pinned in `tests/package.json`; `tests/run.sh` only starts it.
 
 ## CI
 
@@ -71,8 +69,9 @@ A successful `deploy` publishes to GitHub Pages in about 30 seconds.
 - The app is split into `js/` modules loaded by `index.html`, with no build
   step.
 - Every local URL in `index.html` carries one matching `?v=` integer, raised
-  above `main`'s value whenever an app file ships; the rule and its checks are
-  in `tests/README.md`.
+  above `main`'s value whenever a file under `js/` or `css/` ships (an
+  `index.html`-only change needs no bump); the rule and its checks are in
+  `tests/README.md`.
 - On `gym-local:` Firebase stays uninitialized (no sign-in, no network
   calls) unless you opt in with
   `localStorage.setItem('gym-local:enableFirebaseDev', 'true')` to test

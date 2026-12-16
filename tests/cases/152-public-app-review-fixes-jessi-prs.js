@@ -192,7 +192,7 @@ const sessions = (offsets, weights, extra = {}) => offsets.map(o => workoutEntry
         eq(s.weight, '37.5', 'below the cap the decrement still applies behind an NA row');
 
         // --- His weekday map decides, on the local date ----------------------
-        // A page of its own, pinned to Phoenix (UTC-7) by setNow, so 18:00
+        // A page of its own, in Phoenix time (UTC-7, which createBrowser sets), so 18:00
         // local on a Monday is already Tuesday in UTC.
         {
             const tz = await browser.newPage();

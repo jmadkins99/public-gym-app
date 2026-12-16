@@ -146,8 +146,8 @@ async function main(argv) {
         console.log(`break-check: caught. ${name} failed with:\n${failureOutput(out)}`);
         console.log(`break-check: ${file} restored.`);
         process.exitCode = 0;
-    } else if (verdict === 'PASS') {
-        console.error(`break-check: NOT caught: ${name} passed with the break applied. ${file} restored.`);
+    } else if (verdict === 'PASS' || verdict === 'FLAKY') {
+        console.error(`break-check: NOT caught: ${name} ${verdict === 'FLAKY' ? 'passed on retry (FLAKY)' : 'passed'} with the break applied. ${file} restored.`);
         process.exitCode = 1;
     } else {
         console.error(`break-check: error: run.sh reported no result for ${name}. Its output:\n${out}`);
@@ -155,10 +155,10 @@ async function main(argv) {
     }
 }
 
-// run.sh prints "▶ <name> ... PASS|FAIL", then a failed case's output between
+// run.sh prints "▶ <name> ... PASS|FAIL|FLAKY", then a failed case's output between
 // two rules.
 function verdictOf(out, name) {
-    return (out.match(new RegExp(`▶ ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.\\.\\. (PASS|FAIL)`)) || [])[1];
+    return (out.match(new RegExp(`▶ ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.\\.\\. (PASS|FAIL|FLAKY)`)) || [])[1];
 }
 
 function failureOutput(out) {

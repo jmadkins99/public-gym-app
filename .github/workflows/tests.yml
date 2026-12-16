@@ -29,11 +29,11 @@ jobs:
   # web-test-kit's shared workflow (see "The shared CI workflow" in its
   # README). The one check the "protect main" ruleset requires is `kit / test`,
   # so the shard count can change without touching the ruleset. The merge push
-  # to main skips every job in it, and its gate accepts that skip; the "Run
+  # to main skips the kit's test jobs, and its gate runs and accepts that skip; the "Run
   # workflow" button still tests main on demand. This app has no jobs of its
   # own, so there is no `extra-jobs`.
   kit:
-    uses: jmadkins99/web-test-kit/.github/workflows/app-tests.yml@v0.5.0
+    uses: jmadkins99/web-test-kit/.github/workflows/app-tests.yml@v0.5.1
     with:
       shards: '[1, 2, 3, 4]' # add a number here to split further
 

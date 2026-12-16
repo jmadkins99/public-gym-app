@@ -12,7 +12,7 @@ const { pinDefaultClock, TIME_ZONE } = require('./default-clock');
 // a fresh Chrome profile per launch, or a fresh browser context in the
 // runner's slot Chrome, so concurrent cases never share `gym-local:`
 // localStorage; do not "optimize" that away with a shared userDataDir.
-const { launch, launchChrome, resizeTo } = kit.createBrowser({
+const { launch } = kit.createBrowser({
     timeZone: TIME_ZONE,
     onNewPage: async (page) => {
         await installCdnShim(page);
@@ -113,5 +113,5 @@ const waitForCards = (page) =>
     waitFor(page, 'exercise cards to render',
         () => document.querySelectorAll('.exercise-card').length > 0);
 
-module.exports = { launch, launchChrome, resizeTo, attachConsole, waitForApp, readCards, selectDayType,
+module.exports = { launch, attachConsole, waitForApp, readCards, selectDayType,
                    waitFor, waitForStorageKey, waitForCards };
