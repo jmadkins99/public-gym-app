@@ -18,13 +18,13 @@
 // To verify this test is real: make getMinimalistPR ignore the saved value and
 // return 2.5. The card reads 202.5 where it expects 205.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { readDeckCard, selectDeckDay } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const PIN = 'c-flies';      // Chest Flies: pin stack

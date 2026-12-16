@@ -12,13 +12,13 @@
 // two-sided doubling and the 4 exercise stops at 104 / "+4 lbs". Change the
 // default increment or its chip text and the control's exact "+2.5 lbs" fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, selectDeckDay } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const ZERO = 'ex-zero';

@@ -24,13 +24,13 @@
 // the highlight rule altogether (the marked probe then paints like the plain
 // one): the highlight-probe-differs-from-plain check fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { goToCard, revealCard, selectDeckDay, logCard, ACTIVE } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const IDS = { up: 'h-up', top: 'h-top', top2: 'h-top2', edit: 'h-edit', zero: 'h-zero' };
 const NAMES = { up: 'Up Press', top: 'Top Press', top2: 'Top Two', edit: 'Edit Row', zero: 'Zero Curl' };

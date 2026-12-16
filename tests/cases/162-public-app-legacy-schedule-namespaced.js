@@ -13,12 +13,12 @@
 // js/migrations.js: the first case reads the default schedule. Or make the
 // copy ignore an existing namespaced value: the second case sees it replaced.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { workoutEntry } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedNow } = require('../lib/clock');
+const { pinnedNow } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const sched = (days) => ({

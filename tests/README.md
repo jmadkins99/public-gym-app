@@ -14,31 +14,49 @@ gym-tracker's cases.
 ```bash
 cd tests
 bash run.sh                # everything
-bash run.sh --affected     # only the cases your changes can reach (see below)
 bash run.sh 175            # just case 175
-bash run.sh jessi          # every case with "jessi" in its name
+bash run.sh 175 jessi      # every case whose name contains 175 or jessi
 TEST_JOBS=1 bash run.sh 15 # one at a time
-TEST_SHARD=2/4 bash run.sh # the 2nd of 4 duration-balanced slices: one of CI's four
+TEST_SHARD=2/4 bash run.sh # every 4th case from the 2nd: one of CI's four
 ```
 
-Cases run **6 at a time**, longest first (from `timings.json`, seconds per
-case; a case missing from it still runs, with a default weight, and
-`WRITE_TIMINGS=1 bash run.sh` on a full run refreshes the file). Shards are
-balanced by those timings (`lib/schedule.js`). Results are reported in filename order however
-they finish, and each case's output is buffered and printed whole, so a
-failure's diagnostics never interleave with another case's. The argument is a
-substring match on the case name; a filtered run says so in its header and
-footer, so it can't be mistaken for a full one.
+**Where the runner comes from.** The runner, the machine-wide test lock, the
+runner self-test and the shared helpers come from
+[`web-test-kit`](https://github.com/jmadkins99/web-test-kit), pinned in
+`tests/package.json`. Never edit them under `node_modules`: fix them in the
+kit repo, tag a release and bump the pin here, as
+`workflow/docs/web-apps/changing-the-test-kit.md` says. `run.sh` here is a thin
+script that starts the kit's runner (and reinstalls the kit when the installed
+version is not the pinned tag), and `test-kit.config.sh` holds this app's
+settings (lock name, 6 jobs, `America/Phoenix`). The kit's README documents
+the config file, the lock convention and the runner. Its CI runs the runner
+self-test, so this repo's CI does not.
 
-`--affected` reads the map in `.coverage/` (rebuilt by every run from what
-each case actually reads, never by hand) and runs only the cases that read a
-file changed since `.coverage/_base`. It falls back to the full suite whenever
-it can't vouch for a change: a `tests/` edit, a file no case reads, or no map
-yet. It is the everyday check before a commit.
+Cases run **6 at a time**, one per job slot, and each slot keeps one Chrome
+for the whole run; a case works in a fresh browser context of its own. A case
+that runs longer than 120 seconds (`TEST_CASE_TIMEOUT=n`) is killed. After the
+parallel pass every failed case runs once more, alone; a case that passes only
+on retry is reported **FLAKY** (the run still passes), and only a case that
+fails twice fails it. Look into a FLAKY case rather than ignoring it. Shards
+are dealt round-robin: shard i of n takes every nth case starting at the i-th.
+Results are reported in filename order however they finish, and each case's
+output is buffered and printed whole, so a failure's diagnostics never
+interleave with another case's.
 
-Read a failing case's log where the run prints it inline, at the end under
-its name. Never rerun the suite to see output, and never pipe a run through
-`tail` or `head`: redirect it to a file instead.
+Each argument is a substring match on the case name, and several
+(`bash run.sh 111 136`) run every case any of them matches, each once. A
+filtered run names its filters in its header and footer, so it can't be
+mistaken for a full one.
+
+**Machine-wide lock.** Only one run at a time on the machine, across every web
+app that uses the kit: a run that finds the lock held says who holds it and
+waits. The kit's README has the convention.
+
+**Last-run folder.** Every run that gets past the settings checks replaces
+`tests/.last-run/` (git-ignored) at its start, with one `<case>.log` per case
+run and a `summary.txt`. Read a failure with `cat .last-run/<case>.log`, never
+by rerunning, and never pipe a run through `tail` or `head`: redirect it to a
+file instead.
 
 A full local `bash run.sh` is optional, since the CI shards run the full
 suite and are the gate before merge.
@@ -49,15 +67,15 @@ Fresh checkout or worktree: `npm install --no-package-lock` in `tests/`. The
 lockfile is ignored, so `npm ci` fails there.
 
 **Waiting.** Cases wait for conditions, not clocks — `waitForApp`,
-`waitForStorageKey` and `waitFor` in `lib/browser.js`. When you add a case,
+`waitForStorageKey` and `waitFor` (the kit's, re-exported by `lib/browser.js`). When you add a case,
 wait for the thing you actually need and give `waitFor` a label, because that
 label is the entire error message when it times out.
 
 ### Requirements
 
 - **Chrome or Chromium.** `puppeteer-core` never downloads a browser of its
-  own. `lib/browser.js` checks the usual system paths plus Playwright's cache
-  at `/opt/pw-browsers/chromium`; set `CHROME_PATH` if yours is elsewhere.
+  own. web-test-kit's launcher checks the usual system paths plus Playwright's
+  cache at `/opt/pw-browsers/chromium`; set `CHROME_PATH` if yours is elsewhere.
 - **No network at run time.** React, ReactDOM and `@babel/standalone` come
   from `tests/node_modules` — see below.
 
@@ -119,26 +137,27 @@ restores from. Its header documents the rest, including line endings.
 ## CI
 
 `.github/workflows/tests.yml` runs the full suite on every branch push, split
-four ways with `TEST_SHARD`, and the "protect main" ruleset will not merge a
-PR until that run is green on a branch that is up to date with `main`. That
+four ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
+pinned to the same tag as the package), and the "protect main" ruleset will
+not merge a PR until its `kit / test` check is green on a branch that is up to date with `main`. That
 is the gate; there is no pre-push hook. The merge push to `main` skips the
 shards (it is exactly the tested code) and deploys Pages.
 
 ### The `?v=` cache-bust checks
 
 Every local URL in `index.html` carries the same `?v=` integer, and a branch
-that ships an app file raises it, or clients keep a cached copy. Two checks
-enforce that:
+that ships a file under `js/` or `css/` raises it, or clients keep a cached
+copy. web-test-kit's `cache-bust.sh` enforces both, and its own self-test
+covers the parser:
 
-- **Case 165** (a unit case) fails when the local `?v=` values in
-  `index.html` are not all the same integer, and names the values it found.
-- **The `?v= bump` job in CI** runs `node tests/tools/check-cache-bust.js
-  origin/main HEAD` and fails when the branch changes a file under `js/` or
-  `css/`, or `index.html`, but `index.html`'s `?v=` is not higher than
-  `main`'s. A branch that changes only tests or docs passes with no bump. The
-  `test` check needs this job, and it is skipped on the merge push to `main`
-  like the shards (`deploy` still runs). Run the tool locally with any two
-  refs, e.g. `node tests/tools/check-cache-bust.js main HEAD`.
+- **The `?v= bump` job in CI** (inside `kit`) runs `bash node_modules/web-test-kit/cache-bust.sh`
+  from `tests/`. It fails when the local `?v=` values differ or one is missing,
+  and when the branch changes a file under `js/` or `css/` (committed,
+  uncommitted or untracked) but `index.html`'s `?v=` is not higher than
+  `origin/main`'s. A branch that changes only `index.html`, tests or docs needs
+  no bump. The `kit / test` check needs this job, and it is skipped on the merge
+  push to `main` like the shards (`deploy` still runs). Run it locally the same
+  way; the bump check is skipped on `main`.
 
 ## What each test covers
 
@@ -182,7 +201,7 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 
 1. Create `cases/NNN-public-app-something-meaningful.js`, using an existing
    case as a template. Pick a number no file in `cases/` uses: `run.sh`
-   refuses to start, in every mode (filtered, `TEST_SHARD`, `--affected`,
+   refuses to start, in every mode (filtered, `TEST_SHARD`,
    `TEST_CASES`), when two files share a number, and lists each file
    involved. Parallel branches can pick the same "next free" number, so
    expect this on a merge, and renumber one of them.
@@ -193,7 +212,8 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
    there. A case that drives the Firestore repo uses the shared fake in
    `lib/fakeFirestore.js` (its header documents the API, including holding
    a read or write open), never a fake of its own.
-4. Assert with `lib/assert.js` (`eq`, `ok`, `contains`), each with a message
+4. Assert with web-test-kit's `lib/assert.js` (`eq`, `ok`, `contains`;
+   `require('web-test-kit/lib/assert')`), each with a message
    that reads like a sentence.
 5. Run it: `node cases/NNN-….js`, then **mutation-test it**: break the code it
    protects, confirm it fails, revert. `tools/break-check.js` does all three
@@ -205,28 +225,33 @@ public half of what was gym-tracker's case 39; the personal half stayed there.
 ```
 tests/
 ├── README.md          (you are here)
-├── package.json       (puppeteer-core + the CDN libraries the app loads)
-├── run.sh             (the runner: filters, --affected, TEST_SHARD)
-├── timings.json       (seconds per case, for ordering and shard balance)
+├── package.json       (puppeteer-core, the CDN libraries the app loads and web-test-kit)
+├── run.sh             (starts web-test-kit's runner)
+├── test-kit.config.sh (the runner's settings for this app)
 ├── lib/
-│   ├── assert.js      (eq / ok / contains)
-│   ├── browser.js     (puppeteer launch + page helpers)
+│   ├── browser.js     (the kit's browser core with this app's settings, plus the workout-screen helpers)
 │   ├── cdn.js         (serves the CDN libraries from node_modules)
-│   ├── clock.js       (pins the page clock and time zone, Phoenix date helpers)
-│   ├── coverage.js    (records what each case reads, for --affected)
+│   ├── default-clock.js (the Phoenix zone and the midday default clock every page starts with)
 │   ├── deck.js        (swipe-deck navigation helpers)
 │   ├── fakeFirestore.js (in-memory fake `firebase` for the Firestore repo, with held calls)
 │   ├── paths.js       (where the app is: this repo's root)
 │   ├── pill.js        (reads a PR pill as a person or screen reader meets it)
-│   ├── schedule.js    (orders cases by duration and balances the shards)
-│   ├── select.js      (picks the --affected cases)
-│   ├── server.js      (tiny static HTTP server)
 │   └── state.js       (localStorage seed helpers + Jessi configs)
 ├── tools/             (screens.js: Screenshot check; break-check.js: deliberate break check; not cases)
 ├── cases/             (each file is one test; runs independently)
 └── fixtures/          (other clients' presets, for 126)
 ```
 
-The helpers started as copies of gym-tracker's and have since been trimmed to
-what these cases use, so a fix to a shared helper may need making in both
-repos.
+The browser, server, clock and assert helpers (and the cache-bust check) come
+from web-test-kit, pinned in `package.json`: `web-test-kit/lib/server`,
+`web-test-kit/lib/assert` and `web-test-kit/lib/clock` (`setNow`, `daysAgo`,
+`localDate`) are required directly, and `lib/browser.js` builds on
+`web-test-kit/lib/browser`. A fix to one of those is made in the kit, as
+`workflow/docs/web-apps/changing-the-test-kit.md` says.
+
+The gym-specific helpers (`deck.js`, `state.js`, `fakeFirestore.js`, `pill.js`)
+started as copies of gym-tracker's and are app-specific copies that drift from
+gym-tracker's on purpose, so a fix to one may be needed in both repos, and
+neither has to match the other. This suite's `eq` is the kit's, which compares
+in key order; a case that must ignore key order sorts the keys itself, as case
+135 does.

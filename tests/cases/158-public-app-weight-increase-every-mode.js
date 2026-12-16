@@ -20,13 +20,13 @@
 // isJessiConfig instead and every unstamped mode fails the 105 / +5 lbs
 // assertions. Let the cable stack raise 84.5 and the cable scenario fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { readDeckCard, selectDeckDay } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedDate } = require('../lib/clock');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const TOP = 'x-top';

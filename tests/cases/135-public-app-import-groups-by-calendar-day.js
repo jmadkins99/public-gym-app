@@ -38,10 +38,10 @@
 // or the newest row for a calendar day and Day each fail run 5 (one of its two
 // pairs), so only preferring the submitted session passes.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
-const { eq, canonical } = require('../lib/assert');
-const { setNow, localDate, daysAgo } = require('../lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
+const { setNow, localDate, daysAgo } = require('web-test-kit/lib/clock');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { installFakeFirestore } = require('../lib/fakeFirestore');
@@ -88,6 +88,12 @@ const session = (date, { day = 1, submitted = true, weight = '160' } = {}) => wo
     date: new Date(date).toISOString(), day, submitted,
     exercises: [{ id: 'jfront', name: 'Frontal Plane Pulldowns', weight, reps: '6' }],
 });
+
+// JSON with every object's keys sorted, so two workouts that differ only in key
+// order compare equal. The kit's eq compares in key order.
+const canonical = (v) => JSON.stringify(v, (key, val) =>
+    val && typeof val === 'object' && !Array.isArray(val)
+        ? Object.fromEntries(Object.keys(val).sort().map(k => [k, val[k]])) : val);
 
 // A workout's contents without its entryId, which the import adds to a row
 // that lacks one.

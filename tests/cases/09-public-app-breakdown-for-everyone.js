@@ -31,10 +31,10 @@
 // three rather than the whole roster.
 
 const path = require('path');
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { seedPublicApp, jessiPreMigrationConfig, jessiDefaultSchedule } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { ACTIVE, stepTo, deckPosition, activeName, revealCard } = require('../lib/deck');
 
 const { PUBLIC_APP_ROOT } = require('../lib/paths');

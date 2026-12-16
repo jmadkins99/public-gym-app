@@ -24,13 +24,13 @@
 // so Submit Day raised an alert that froze the page until puppeteer's 180s
 // protocol timeout (CI, ticket #47).
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, readHistorySessions, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { setNow, daysAgo } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { setNow, daysAgo } = require('web-test-kit/lib/clock');
 
 const NS = 'gym-local:';
 const NOW = '2026-11-25T12:00:00-07:00';

@@ -3,10 +3,10 @@
 // requires their saved program and weekday map to survive every reload.
 // The cases live apart so their ~42 reloads run in parallel.
 
-const { start } = require('./server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('./browser');
 const { seedPublicApp } = require('./state');
-const { eq, ok } = require('./assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('./paths');
 
 const NS = 'gym-local:';

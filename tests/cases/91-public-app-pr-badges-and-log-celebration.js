@@ -14,13 +14,13 @@
 // and assault-bike rows; the UI path then proves the deck, Submit Day and
 // History are all wired to that shared helper.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, HISTORY_ACTIVE, bottomNav, deckIndex, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const BADGE_BG = 'rgba(0, 0, 0, 0)';
