@@ -136,12 +136,20 @@ restores from. Its header documents the rest, including line endings.
 
 ## CI
 
-`.github/workflows/tests.yml` runs the full suite on every branch push, split
+`.github/workflows/tests.yml` runs the full suite on every branch push that is not docs-only (below), split
 four ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
 pinned to the same tag as the package), and the "protect main" ruleset will
 not merge a PR until its `kit / test` check is green on a branch that is up to date with `main`. That
 is the gate; there is no pre-push hook. The merge push to `main` skips the
 shards (it is exactly the tested code) and deploys Pages.
+
+**Docs-only pushes skip the suite.** The `kit` job passes `docs-paths: '*.md docs/*'`,
+so a branch whose every change from its base is a modified, existing file that
+is a `*.md` file (at any depth) or under `docs/` skips the shards, and
+`kit / test` still passes. An added, deleted or renamed file always runs the
+suite, since a case may check that it is absent. No case reads a doc, so none
+is lost; a case that starts to read one must narrow `docs-paths`. The `?v=`
+check still runs, and the "Run workflow" button always runs the suite.
 
 ### The `?v=` cache-bust checks
 
