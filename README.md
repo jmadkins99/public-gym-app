@@ -52,3 +52,4 @@ cd tests && bash run.sh      # full test suite; installs its npm packages
 
 Served from `localhost`, the app uses its own `gym-local:` storage, so it never
 touches live data.
+
