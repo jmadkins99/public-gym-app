@@ -37,13 +37,13 @@
 // Not pinned: the load path's `!closedToday` guard on restoreOpenCard, which
 // only matters with an open-card anchor, and no part here seeds one.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, logCard } = require('../lib/deck');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow, backgroundFor } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 const NS = 'gym-local:';
 const HOUR = 60 * 60 * 1000;
@@ -217,8 +217,7 @@ async function partE3(browser, server) {
     eq((await stored(page))[0].submitted, false, 'E3: and stored open');
 
     // Eight hours on (still Tuesday), then back to the foreground.
-    await page.evaluate((ms) => window.__setClockOffset(ms), Date.parse(at(NOW, 8)) - Date.now());
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await backgroundFor(page, 8 * HOUR);
     await waitFor(page, 'the session to be stored submitted after the foreground', (ns) =>
         JSON.parse(localStorage.getItem(ns + 'gymWorkoutHistory'))[0].submitted === true, NS);
     await goToCardById(page, 'p1');
