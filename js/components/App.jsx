@@ -71,9 +71,17 @@
             // page loaded on. Only a change of date moves it, never every return.
             const [today, setToday] = useState(() => new Date().toDateString());
             const lastChosenOn = useRef(today);
+            // When the app last came back to the foreground, which is also when
+            // Auto-submit checks again (see the effect after the deck restore).
+            // Every return counts, not only a new date: a session also closes
+            // 8 hours after its last LOG on the same date.
+            const [foregroundAt, setForegroundAt] = useState(0);
             useEffect(() => {
                 const onVisible = () => {
-                    if (document.visibilityState === 'visible') setToday(new Date().toDateString());
+                    if (document.visibilityState === 'visible') {
+                        setToday(new Date().toDateString());
+                        setForegroundAt(Date.now());
+                    }
                 };
                 document.addEventListener('visibilitychange', onVisible);
                 return () => document.removeEventListener('visibilitychange', onVisible);
@@ -480,6 +488,34 @@
                     }
                 }
 
+                // Auto-submit (autoSubmit.js) on load, before the deck is put
+                // back, so a session it closes never has its cards restored. A
+                // session closed on today's date also takes its open card and
+                // Jessi's Day pick with it, as Submit Day would. A failed save
+                // must not stop the app loading; it runs again next load.
+                let closedToday = false;
+                if (savedHistory) {
+                    const advanced = !!(savedConfig && savedConfig.version === 2
+                        && savedConfig.days && savedConfig.advancedPrTracking);
+                    const now = new Date();
+                    const auto = autoSubmitSessions(savedHistory, now, advanced);
+                    if (auto.closed.length) {
+                        savedHistory = auto.history;
+                        setWorkoutHistory(savedHistory);
+                        try {
+                            repo.saveHistory(savedHistory);
+                        } catch (e) {
+                            console.warn('[auto-submit] save failed, will retry next load:', e);
+                        }
+                        closedToday = auto.closed.some(w =>
+                            new Date(w.date).toDateString() === now.toDateString());
+                    }
+                }
+                if (closedToday) {
+                    clearStartTimes();
+                    if (isJessiConfig(savedConfig)) todayOnlyStorage.remove('dayPick');
+                }
+
                 // Check last backup reminder (monthly only, not on first time)
                 const lastReminder = storage.getItem('lastBackupReminder');
                 const now = new Date().getTime();
@@ -498,7 +534,7 @@
                     setShowSyncPrompt(true);
                 }
 
-                if (savedConfig && savedConfig.version === 2 && savedConfig.days) {
+                if (!closedToday && savedConfig && savedConfig.version === 2 && savedConfig.days) {
                     restoreOpenCard(savedConfig.days, savedHistory || []);
                 }
 
@@ -688,6 +724,30 @@
                     setWorkoutData({});
                 }
             }, [workoutHistory, currentDay]);
+
+            // Auto-submit on each return to the foreground (the load runs its
+            // own check above). A session on the deck that closes on today's
+            // date leaves the deck as Submit Day does: card one, nothing open,
+            // and for Jessi his weekday map's Day. One on another Day leaves the
+            // deck alone, since the client may be mid-session there.
+            useEffect(() => {
+                if (!hydrated || !foregroundAt) return;
+                const now = new Date();
+                const { history, closed } = autoSubmitSessions(workoutHistory, now, advancedPrTracking);
+                if (!closed.length) return;
+                setWorkoutHistory(history);
+                window.repo.saveHistory(history);
+                const onDeck = closed.some(w => String(w.day) === String(currentDay)
+                    && new Date(w.date).toDateString() === now.toDateString());
+                if (!onDeck) return;
+                clearStartTimes();
+                closeWeightBreakdown();
+                setDeckIndex(0);
+                if (jessiAlt) {
+                    todayOnlyStorage.remove('dayPick');
+                    setCurrentDay(getJessiDefaultDay(history, exercisesByDay));
+                }
+            }, [foregroundAt]);
 
             // The deck's roster: the day's exercises minus any switched off in
             // Settings (`enabled` absent means on). Everything that counts or
@@ -1164,78 +1224,13 @@
                     return;
                 }
 
-                // Detect plateau busters for advancedPrTracking
-                let plateauBusters = [];
-                if (advancedPrTracking) {
-                    // Submission is not a condition on either history walk
-                    // below: a day that was logged and never submitted is still
-                    // a session that happened, and plateau busting reads the
-                    // same history the PR badges do (see
-                    // getPreviousExerciseForPR in plateauLogic). The day being
-                    // submitted right now is excluded by date - it is the thing
-                    // being judged, not a precedent for itself.
-                    const findPreviousValidExercise = (exerciseId) => {
-                        const previousWorkouts = workoutHistory
-                            .filter(w => w.date !== todayWorkout.date)
-                            .sort((a, b) => new Date(b.date) - new Date(a.date))
-                            .slice(0, 5);
-                        for (const workout of previousWorkouts) {
-                            const ex = workout.exercises.find(e => e.id === exerciseId);
-                            if (ex && ex.reps && ex.reps !== 'NA' &&
-                                (ex.type === 'bodyweight' || (ex.weight && ex.weight !== 'NA'))) {
-                                return ex;
-                            }
-                        }
-                        return null;
-                    };
-
-                    todayWorkout.exercises.forEach(exercise => {
-                        if ((exercise.type === 'standard' || exercise.type === 'bodyweight' ||
-                            (!exercise.type && !exercise.isCardio)) &&
-                            exercise.reps && exercise.reps !== 'NA') {
-                            const reps = parseInt(exercise.reps);
-                            if (isNaN(reps)) return;
-
-                            const exMinReps = exercise.minReps || 6;
-                            const exMaxReps = exercise.maxReps || 8;
-
-                            // Rule 1: below minReps — always plateau buster
-                            if (reps < exMinReps) {
-                                plateauBusters.push(exercise.id);
-                                return;
-                            }
-
-                            // Rule 2: in the rep range (minReps to maxReps-1) — plateau buster only if stagnating
-                            if (reps >= exMinReps && reps < exMaxReps) {
-                                // Don't chain plateau busters — skip if previous session already had one
-                                const prevWorkoutWithPlateau = workoutHistory
-                                    .filter(w => {
-                                        if (w.date === todayWorkout.date) return false;
-                                        const ex = w.exercises.find(e => e.id === exercise.id);
-                                        return ex && ex.reps && ex.reps !== 'NA';
-                                    })
-                                    .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
-
-                                if (prevWorkoutWithPlateau?.plateauBusters?.includes(exercise.id)) return;
-
-                                const previousExercise = findPreviousValidExercise(exercise.id);
-                                if (previousExercise) {
-                                    const previousReps = parseInt(previousExercise.reps) || 0;
-                                    if (exercise.type === 'bodyweight') {
-                                        if (reps <= previousReps) plateauBusters.push(exercise.id);
-                                    } else {
-                                        const currentWeight = parseFloat(exercise.weight) || 0;
-                                        const previousWeight = parseFloat(previousExercise.weight) || 0;
-                                        if (currentWeight <= previousWeight && reps <= previousReps) {
-                                            plateauBusters.push(exercise.id);
-                                        }
-                                    }
-                                }
-                            }
-                            // Rule 3: reps >= maxReps — PR, no plateau buster
-                        }
-                    });
-                }
+                // Detect plateau busters for advancedPrTracking. The day being
+                // submitted is excluded by date: it is the thing being judged,
+                // not a precedent for itself.
+                const plateauBusters = advancedPrTracking
+                    ? findPlateauBusters(todayWorkout,
+                        workoutHistory.filter(w => w.date !== todayWorkout.date))
+                    : [];
 
                 // Mark workout as submitted (immutable) and save plateau busters
                 const updatedHistory = workoutHistory.map(w => {
