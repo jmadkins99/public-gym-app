@@ -32,14 +32,14 @@
 //   - In autoSubmitSessions, judge against every other session
 //     (`updated.filter(w => w !== session)`): U1 fails.
 //   - Sort `due` newest first: U2 fails.
-//   - Change AUTO_SUBMIT_GAP_MS to 9 hours: U4 and E2 fail.
+//   - Change AUTO_SUBMIT_GAP_MS to 9 hours: U4 fails.
 //   - Drop the foreground effect's dependency on foregroundAt (`[]`): E3 fails.
 // Not pinned: the load path's `!closedToday` guard on restoreOpenCard, which
 // only matters with an open-card anchor, and no part here seeds one.
 
 const { start } = require('../lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
-const { seedPublicApp } = require('../lib/state');
+const { seedPublicApp, workoutEntry } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, logCard } = require('../lib/deck');
 const { setNow } = require('../lib/clock');
@@ -80,8 +80,7 @@ const row = (id, weight, reps, loggedAt) => ({
     id, name: id, type: 'standard', weight, reps, minReps: 5, maxReps: 8,
     ...(loggedAt ? { loggedAt } : {}),
 });
-const session = (date, day, rows, submitted = false) =>
-    ({ date, day, week: 1, submitted, plateauBusters: [], exercises: rows });
+const session = (date, day, rows) => workoutEntry({ date, day, submitted: false, exercises: rows });
 
 const stored = (page) => page.evaluate((ns) =>
     JSON.parse(localStorage.getItem(ns + 'gymWorkoutHistory') || '[]'), NS);

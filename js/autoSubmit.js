@@ -13,8 +13,8 @@
         const AUTO_SUBMIT_GAP_MS = 8 * 60 * 60 * 1000;
 
         // The newest LOG in a session. A row saved before `loggedAt` existed
-        // has none, and neither may a whole old session, so its own `date` (the
-        // moment of its first LOG) stands in.
+        // has none, and neither may a whole old session, so its own `date` (which
+        // each LOG moves to that LOG's time) stands in.
         function lastLogMs(session) {
             let last = new Date(session.date).getTime();
             for (const e of session.exercises || []) {
