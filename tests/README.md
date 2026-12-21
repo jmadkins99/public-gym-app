@@ -17,7 +17,7 @@ bash run.sh                # everything
 bash run.sh 175            # just case 175
 bash run.sh 175 jessi      # every case whose name contains 175 or jessi
 TEST_JOBS=1 bash run.sh 15 # one at a time
-TEST_SHARD=2/4 bash run.sh # every 4th case from the 2nd: one of CI's four
+TEST_SHARD=2/6 bash run.sh # every 6th case from the 2nd: one of CI's six
 ```
 
 **Where the runner comes from.** The runner, the machine-wide test lock, the
@@ -137,7 +137,7 @@ restores from. Its header documents the rest, including line endings.
 ## CI
 
 `.github/workflows/tests.yml` runs the full suite on every branch push that is not docs-only (below), split
-four ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
+six ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
 pinned to the same tag as the package), and the "protect main" ruleset will
 not merge a PR until its `kit / test` check is green on a branch that is up to date with `main`. That
 is the gate; there is no pre-push hook. The merge push to `main` skips the
