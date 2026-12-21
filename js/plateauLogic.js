@@ -567,3 +567,74 @@
             }
             return null;
         }
+
+        // The plateau busters Submit Day records for `session` under
+        // advancedPrTracking: the ids of its movements that fell below the rep
+        // range, or stalled inside it against the last session that logged
+        // them. `others` is the history to judge it against, which the caller
+        // picks: Submit Day passes every other session, and Auto-submit only
+        // the sessions logged before it, since a later one is no precedent.
+        //
+        // Submission is not a condition on either history walk below: a day
+        // that was logged and never submitted is still a session that
+        // happened, and plateau busting reads the same history the PR badges
+        // do (see getPreviousExerciseForPR).
+        function findPlateauBusters(session, others) {
+            const byNewest = [...others].sort((a, b) => new Date(b.date) - new Date(a.date));
+            const findPreviousValidExercise = (exerciseId) => {
+                for (const workout of byNewest.slice(0, 5)) {
+                    const ex = workout.exercises.find(e => e.id === exerciseId);
+                    if (ex && ex.reps && ex.reps !== 'NA' &&
+                        (ex.type === 'bodyweight' || (ex.weight && ex.weight !== 'NA'))) {
+                        return ex;
+                    }
+                }
+                return null;
+            };
+
+            const plateauBusters = [];
+            session.exercises.forEach(exercise => {
+                if ((exercise.type === 'standard' || exercise.type === 'bodyweight' ||
+                    (!exercise.type && !exercise.isCardio)) &&
+                    exercise.reps && exercise.reps !== 'NA') {
+                    const reps = parseInt(exercise.reps);
+                    if (isNaN(reps)) return;
+
+                    const exMinReps = exercise.minReps || 6;
+                    const exMaxReps = exercise.maxReps || 8;
+
+                    // Rule 1: below minReps — always plateau buster
+                    if (reps < exMinReps) {
+                        plateauBusters.push(exercise.id);
+                        return;
+                    }
+
+                    // Rule 2: in the rep range (minReps to maxReps-1) — plateau buster only if stagnating
+                    if (reps >= exMinReps && reps < exMaxReps) {
+                        // Don't chain plateau busters — skip if previous session already had one
+                        const prevWorkoutWithPlateau = byNewest.find(w => {
+                            const ex = w.exercises.find(e => e.id === exercise.id);
+                            return ex && ex.reps && ex.reps !== 'NA';
+                        });
+
+                        if (prevWorkoutWithPlateau?.plateauBusters?.includes(exercise.id)) return;
+
+                        const previousExercise = findPreviousValidExercise(exercise.id);
+                        if (previousExercise) {
+                            const previousReps = parseInt(previousExercise.reps) || 0;
+                            if (exercise.type === 'bodyweight') {
+                                if (reps <= previousReps) plateauBusters.push(exercise.id);
+                            } else {
+                                const currentWeight = parseFloat(exercise.weight) || 0;
+                                const previousWeight = parseFloat(previousExercise.weight) || 0;
+                                if (currentWeight <= previousWeight && reps <= previousReps) {
+                                    plateauBusters.push(exercise.id);
+                                }
+                            }
+                        }
+                    }
+                    // Rule 3: reps >= maxReps — PR, no plateau buster
+                }
+            });
+            return plateauBusters;
+        }

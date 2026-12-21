@@ -30,6 +30,20 @@ _Avoid_: User, athlete
 The sheet for one exercise that a swipe down on its card pulls down from above. Settings, on its own, means the whole app's settings.
 _Avoid_: Quick edit, settings window
 
+### Sessions
+
+**Open session**:
+A session not yet submitted. A LOG on the same calendar day and Day joins it.
+_Avoid_: Unsubmitted workout, in-progress day
+
+**Submit Day**:
+The tap that closes today's open session and shows its Day Breakdown.
+_Avoid_: Complete Day, finish
+
+**Auto-submit**:
+The app closing an open session on its own, the next time it is opened, once the session's calendar day has passed or 8 hours have gone by since its last LOG. It counts as if Submit Day had been tapped then: the session keeps its own date, and nothing on screen says it happened.
+_Avoid_: Auto-close, timeout
+
 ### History
 
 **Calendar day**:
