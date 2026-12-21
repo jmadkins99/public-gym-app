@@ -136,7 +136,7 @@ restores from. Its header documents the rest, including line endings.
 
 ## CI
 
-`.github/workflows/tests.yml` runs the full suite on every branch push, split
+`.github/workflows/tests.yml` runs the full suite on every branch push that is not docs-only (below), split
 four ways with `TEST_SHARD` by web-test-kit's shared workflow (`kit` job,
 pinned to the same tag as the package), and the "protect main" ruleset will
 not merge a PR until its `kit / test` check is green on a branch that is up to date with `main`. That
