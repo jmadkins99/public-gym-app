@@ -14,9 +14,7 @@ can bypass.
 
 ## Screenshot check
 
-- Take screenshots with `tests/tools/screens.js`, as
-  `C:/Users/josh/Documents/programming/workflow/docs/screenshots/taking-screenshots.md`
-  and `tests/README.md` say.
+- Take screenshots with `tests/tools/screens.js`, as `tests/README.md` says.
 - Beyond what the tests can't cover, a change needs the check when clients see
   it on load (a new default, a migration's result, a newly visible control),
   since that reaches every client at once. This case needs Josh's OK before
