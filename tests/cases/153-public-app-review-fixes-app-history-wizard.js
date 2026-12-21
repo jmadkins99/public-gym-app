@@ -30,13 +30,13 @@
 // the hint line, or drop a caller's use of it; (5) delete the
 // `.history-foot .deck-arrow::after` rules (the pads overlap), remove the `.deck-arrow::after` rule block or the minHeight on Save.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, logCard, submitDay, bottomNav } = require('../lib/deck');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 
 const NS = 'gym-local:';
 // A Wednesday, so his weekday map (JESSI_SPLIT_SCHEDULE) opens Anterior; the

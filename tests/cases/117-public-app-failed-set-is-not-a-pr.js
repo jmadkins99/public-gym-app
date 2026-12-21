@@ -18,13 +18,13 @@
 // To verify this test is real: drop the isFailedSet check from isImprovement.
 // The dropdown client's 105 x 5 becomes a PR.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, bottomNav, goToCardById, logCard, revealCard } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 

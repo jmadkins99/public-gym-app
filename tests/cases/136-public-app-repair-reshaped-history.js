@@ -24,11 +24,11 @@
 // fails on its first assertion; with createDefaultSchedule's guard removed,
 // part 3 fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { readDeckCard, bottomNav, HISTORY_ACTIVE } = require('../lib/deck');
-const { setNow, daysAgo } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow, daysAgo } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';

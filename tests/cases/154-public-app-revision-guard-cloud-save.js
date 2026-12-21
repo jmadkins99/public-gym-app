@@ -34,9 +34,9 @@
 // link wait for its set() to settle and check 7 fails; write unguarded saves
 // outside the chain and check 8 fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitFor } = require('../lib/browser');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { installFakeFirestore } = require('../lib/fakeFirestore');
 

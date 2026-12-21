@@ -22,7 +22,7 @@
 //   - I.e. the bug is gone.
 
 const path = require('path');
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { readDeckCard } = require('../lib/deck');
 const {
@@ -31,7 +31,7 @@ const {
     jessiPreMigrationConfig,
     jessiDefaultSchedule,
 } = require('../lib/state');
-const { eq, ok, contains } = require('../lib/assert');
+const { eq, ok, contains } = require('web-test-kit/lib/assert');
 
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 

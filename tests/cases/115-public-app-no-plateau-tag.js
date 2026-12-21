@@ -13,13 +13,13 @@
 // the plateau as a second chip beside +1 rep and the chip-list assertion
 // fails; render it anywhere else on the card and the text check fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 const { ACTIVE, goToCardById, revealCard, selectDeckDay } = require('../lib/deck');
-const { eq } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const IDS = { three: 'ex-three', five: 'ex-five', six: 'ex-six' };

@@ -24,14 +24,14 @@
 //   7. The Progress page is gone, and Chart.js with it: nothing could open the
 //      page since deff9b5, but every load still downloaded the library.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp } = require('../lib/state');
 const { HISTORY_ACTIVE } = require('../lib/deck');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 const { ACTIVE, bottomNav, goToCardById, logCard, revealCard, submitDay } = require('../lib/deck');
-const { eq, ok } = require('../lib/assert');
-const { pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedDate } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 

@@ -14,9 +14,9 @@
 // skip only undefined (`value === undefined`): 2 goes red. Take it out: 1
 // goes red.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp } = require('../lib/browser');
-const { eq } = require('../lib/assert');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';

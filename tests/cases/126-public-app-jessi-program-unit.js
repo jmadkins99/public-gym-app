@@ -51,8 +51,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { eq, ok } = require('../lib/assert');
-const { pinnedNow, pinnedDate } = require('../lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
+const { pinnedNow, pinnedDate } = require('../lib/default-clock');
 
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'public-app-other-client-presets.json');
 

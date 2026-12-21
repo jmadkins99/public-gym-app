@@ -19,12 +19,12 @@
 // To verify this test is real: leave JESSI_SPLIT_REVISION at 19. Nothing
 // migrates and (1) fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { readDeckNames } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { setNow } = require('../lib/clock');
-const { eq } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 
 const NS = 'gym-local:';

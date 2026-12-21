@@ -22,12 +22,12 @@
 //     check 4 (stamp in Export).
 //   - either wizard path stops calling the hand-off: that path's check 4.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { workoutEntry } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
-const { pinnedNow } = require('../lib/clock');
+const { pinnedNow } = require('../lib/default-clock');
 
 const NS = 'gym-local:';
 const BARE_SCHEDULE = {

@@ -20,10 +20,10 @@
 // (not JESSI_PROGRAM), or drop cableStack from the preset's rows; or drop
 // splitRevision from buildJessiPreset and the stamp assertion fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor, waitForStorageKey } = require('../lib/browser');
-const { setNow } = require('../lib/clock');
-const { eq, ok } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT, publicAppSource } = require('../lib/paths');
 const { readDeckNames } = require('../lib/deck');
 

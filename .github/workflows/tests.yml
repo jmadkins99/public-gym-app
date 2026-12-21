@@ -25,72 +25,24 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  shard:
-    name: shard ${{ matrix.shard }}
-    # Skipped only for the merge push to main (see the top of the file). The
-    # "Run workflow" button still tests main on demand.
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-    strategy:
-      fail-fast: false # let every slice finish, so one run shows every failure
-      matrix:
-        shard: [1, 2, 3, 4] # add a number here to split further
-    runs-on: ubuntu-latest # ships Google Chrome at /usr/bin/google-chrome, which tests/lib/browser.js finds
-    timeout-minutes: 20 # a hung Chrome would otherwise burn the 6-hour default
-    steps:
-      # This repo alone: the suite lives in tests/ and needs nothing beside it.
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-
-      # The full suite, sliced -- never --affected: a fresh runner has no
-      # tests/.coverage map, and CI is the one place that should never trust
-      # a selection.
-      - name: Run tests
-        working-directory: tests
-        env:
-          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: bash run.sh
-
-  # A branch that changes an app file (js/, css/, index.html) must raise
-  # index.html's ?v= above main's, or clients keep a cached copy. Skipped on
-  # the merge push to main like the shards. See tests/tools/check-cache-bust.js.
-  cache-bust:
-    name: "?v= bump"
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0 # the merge-base with main needs the history
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: node tests/tools/check-cache-bust.js origin/main HEAD
-
-  # The one check the "protect main" ruleset requires, so the shard count can
-  # change without touching the ruleset. `always()` because a job skipped
-  # after a failed shard would count as passing; this one has to fail instead.
-  # The one skip it accepts is the merge push to main, where the shards and the
-  # ?v= check are skipped on purpose.
-  test:
-    needs: [shard, cache-bust]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          merge_push="${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
-          for result in "${{ needs.shard.result }}" "${{ needs.cache-bust.result }}"; do
-            [ "$result" = success ] || { [ "$merge_push" = true ] && [ "$result" = skipped ]; } || exit 1
-          done
+  # The shard matrix, the ?v= cache-bust check and the `test` gate live in
+  # web-test-kit's shared workflow (see "The shared CI workflow" in its
+  # README). The one check the "protect main" ruleset requires is `kit / test`,
+  # so the shard count can change without touching the ruleset. The merge push
+  # to main skips the kit's test jobs, and its gate runs and accepts that skip; the "Run
+  # workflow" button still tests main on demand. This app has no jobs of its
+  # own, so there is no `extra-jobs`.
+  kit:
+    uses: jmadkins99/web-test-kit/.github/workflows/app-tests.yml@v0.5.1
+    with:
+      shards: '[1, 2, 3, 4]' # add a number here to split further
 
   deploy:
-    needs: test
+    needs: kit
     # Spelled out rather than the implicit success(), which is murky about
     # skipped jobs further up the chain. !cancelled(), not always(): a
     # cancelled run must never deploy.
-    if: ${{ !cancelled() && needs.test.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.kit.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

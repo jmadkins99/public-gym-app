@@ -18,12 +18,12 @@
 // To verify this test is real: make migrateJessiSplit rebuild at the current
 // revision. (4) fails.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, waitForApp, attachConsole } = require('../lib/browser');
 const { readDeckNames, readDeckCard, bottomNav, readHistorySessions } = require('../lib/deck');
 const { seedPublicApp, workoutEntry } = require('../lib/state');
-const { setNow } = require('../lib/clock');
-const { eq } = require('../lib/assert');
+const { setNow } = require('web-test-kit/lib/clock');
+const { eq } = require('web-test-kit/lib/assert');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const NS = 'gym-local:';

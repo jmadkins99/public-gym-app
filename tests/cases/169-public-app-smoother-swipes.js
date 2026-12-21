@@ -24,12 +24,12 @@
 // To verify this test is real: in SwipeRail's onPointerUp, call go() without
 // the release offset. Phase 1 fails with the slide starting a card-width away.
 
-const { start } = require('../lib/server');
+const { start } = require('web-test-kit/lib/server');
 const { launch, attachConsole, waitForApp, waitFor } = require('../lib/browser');
 const { seedPublicApp, workoutEntry, DEFAULT_NS } = require('../lib/state');
-const { eq, ok } = require('../lib/assert');
+const { eq, ok } = require('web-test-kit/lib/assert');
 const { ACTIVE, deckIndex, bottomNav, historyShown } = require('../lib/deck');
-const { setNow, daysAgo } = require('../lib/clock');
+const { setNow, daysAgo } = require('web-test-kit/lib/clock');
 const { PUBLIC_APP_ROOT } = require('../lib/paths');
 
 const mk = (id, name, order) => ({
