@@ -143,6 +143,14 @@ not merge a PR until its `kit / test` check is green on a branch that is up to d
 is the gate; there is no pre-push hook. The merge push to `main` skips the
 shards (it is exactly the tested code) and deploys Pages.
 
+**Docs-only pushes skip the suite.** The `kit` job passes `docs-paths: '*.md docs/*'`,
+so a branch whose every change from its base is a modified, existing file that
+is a `*.md` file (at any depth) or under `docs/` skips the shards, and
+`kit / test` still passes. An added, deleted or renamed file always runs the
+suite, since a case may check that it is absent. No case reads a doc, so none
+is lost; a case that starts to read one must narrow `docs-paths`. The `?v=`
+check still runs, and the "Run workflow" button always runs the suite.
+
 ### The `?v=` cache-bust checks
 
 Every local URL in `index.html` carries the same `?v=` integer, and a branch

@@ -33,9 +33,13 @@ jobs:
   # workflow" button still tests main on demand. This app has no jobs of its
   # own, so there is no `extra-jobs`.
   kit:
-    uses: jmadkins99/web-test-kit/.github/workflows/app-tests.yml@v0.5.1
+    uses: jmadkins99/web-test-kit/.github/workflows/app-tests.yml@v0.7.0
     with:
       shards: '[1, 2, 3, 4]' # add a number here to split further
+      # A push that only edits existing docs skips the suite (`kit / test` still
+      # passes). No test case reads a .md file or anything under docs/, so the
+      # kit's default fits; it is spelled out so the rule is visible here.
+      docs-paths: '*.md docs/*'
 
   deploy:
     needs: kit
